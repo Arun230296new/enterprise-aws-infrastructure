@@ -164,6 +164,27 @@ pipeline {
                     sh '''
                         set -eu
 
+                        for required_file in \
+                          platform/storage/gp3-storageclass.yaml \
+                          platform/argocd/projects/enterprise-platform.yaml \
+                          platform/argocd/applicationsets/enterprise-environments.yaml \
+                          platform/helm/argocd/values.yaml \
+                          platform/helm/argo-rollouts/values.yaml \
+                          platform/helm/external-secrets/values.yaml \
+                          platform/helm/external-secrets/cluster-secret-store.yaml \
+                          platform/ingress/aws-load-balancer-controller/values.yaml \
+                          platform/logging/namespace.yaml \
+                          platform/logging/fluent-bit/values.yaml \
+                          platform/monitoring/namespace.yaml \
+                          platform/monitoring/prometheus/values.yaml \
+                          platform/observability/opentelemetry/namespace.yaml \
+                          platform/observability/opentelemetry/values.yaml; do
+                            test -f "$WORKSPACE/$required_file" || {
+                                echo "Required platform file missing: $required_file"
+                                exit 1
+                            }
+                        done
+
                         echo "Installing Helm if required..."
                         mkdir -p "$WORKSPACE/bin"
                         if ! command -v helm >/dev/null 2>&1; then

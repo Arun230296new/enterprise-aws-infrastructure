@@ -55,6 +55,7 @@ module "eks" {
   node_min_size          = var.eks_node_min_size
   node_max_size          = var.eks_node_max_size
   node_security_group_id = module.security.eks_nodes_security_group_id
+  cluster_public_access_cidrs = ["3.24.110.88/32"]
 }
 
 module "ecr" {
