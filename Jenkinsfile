@@ -66,19 +66,14 @@ pipeline {
 
                             echo "Existing state bucket found. Recovering Terraform state."
 
-                            terraform init -reconfigure -input=false \
+                            terraform init -migrate-state -force-copy -input=false \
                               -backend-config="bucket=${STATE_BUCKET_NAME}" \
                               -backend-config="key=${BOOTSTRAP_STATE_KEY}" \
                               -backend-config="region=${AWS_DEFAULT_REGION}" \
                               -backend-config="encrypt=true" \
                               -backend-config="use_lockfile=true"
 
-                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket.terraform_state "$STATE_BUCKET_NAME"
-                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_versioning.terraform_state "$STATE_BUCKET_NAME"
-                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_server_side_encryption_configuration.terraform_state "$STATE_BUCKET_NAME"
-                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_public_access_block.terraform_state "$STATE_BUCKET_NAME"
-                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_ownership_controls.terraform_state "$STATE_BUCKET_NAME"
-                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_policy.terraform_state "$STATE_BUCKET_NAME"
+                            echo "Existing local bootstrap state migrated to S3."
 
                         else
                             echo "First bootstrap run. Preparing temporary local state."
