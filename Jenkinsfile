@@ -18,6 +18,8 @@ pipeline {
         EXPECTED_ACCOUNT_ID = '239568035114'
         TF_IN_AUTOMATION = 'true'
         BOOTSTRAP_STATE_KEY = 'enterprise-aws-infrastructure/bootstrap/terraform.tfstate'
+        STATE_BUCKET_NAME = "${params.STATE_BUCKET_NAME}"
+        ALB_ORIGIN_DOMAIN_NAME = "${params.ALB_ORIGIN_DOMAIN_NAME}"
     }
 
     stages {
