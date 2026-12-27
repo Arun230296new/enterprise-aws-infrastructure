@@ -16,7 +16,7 @@ resource "aws_kms_alias" "secrets" {
 }
 
 resource "aws_secretsmanager_secret" "database" {
-  for_each = var.secret_values
+  for_each = nonsensitive(toset(keys(var.secret_values)))
 
   name                    = "${var.project_name}/${each.key}/database"
   description             = "${each.key} database credentials"
@@ -31,8 +31,8 @@ resource "aws_secretsmanager_secret" "database" {
 }
 
 resource "aws_secretsmanager_secret_version" "database" {
-  for_each = var.secret_values
+  for_each = nonsensitive(toset(keys(var.secret_values)))
 
   secret_id     = aws_secretsmanager_secret.database[each.key].id
-  secret_string = each.value
+  secret_string = var.secret_values[each.key]
 }
