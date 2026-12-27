@@ -1,4 +1,4 @@
-pipeline {
+﻿pipeline {
     agent any
 
     options {
@@ -138,7 +138,21 @@ pipeline {
 
                         terraform fmt -check -recursive
                         terraform validate
-                        terraform plan -input=false -out=shared.tfplan
+                        JENKINS_PUBLIC_IP=$(curl -4fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+
+echo "Jenkins public IP: ${JENKINS_PUBLIC_IP}"
+
+case "$JENKINS_PUBLIC_IP" in
+    *.*.*.*) ;;
+    *)
+        echo "Unable to detect Jenkins public IPv4 address."
+        exit 1
+        ;;
+esac
+
+terraform plan -input=false \
+  -var="cluster_public_access_cidrs=[\"${JENKINS_PUBLIC_IP}/32\"]" \
+  -out=shared.tfplan
                     '''
                 }
             }
@@ -367,3 +381,4 @@ pipeline {
         }
     }
 }
+

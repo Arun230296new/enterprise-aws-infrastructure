@@ -1,4 +1,4 @@
-variable "aws_region" {
+﻿variable "aws_region" {
   type    = string
   default = "ap-southeast-2"
 }
@@ -47,4 +47,10 @@ variable "alert_email" {
   description = "Optional infrastructure alert email"
   type        = string
   default     = null
+}
+
+variable "cluster_public_access_cidrs" {
+  description = "Public IP CIDRs allowed to access the EKS Kubernetes API"
+  type        = list(string)
+  default     = ["3.24.110.88/32"]
 }
