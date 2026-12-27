@@ -132,7 +132,7 @@ data "aws_caller_identity" "audit" {}
 data "aws_region" "audit" {}
 
 resource "aws_s3_bucket" "cloudtrail" {
-  bucket = "${var.project_name}-${data.aws_caller_identity.audit.account_id}-${data.aws_region.audit.name}-audit-${random_id.audit_bucket_suffix.hex}"
+  bucket = "${substr(var.project_name, 0, 20)}-${data.aws_caller_identity.audit.account_id}-${data.aws_region.audit.region}-audit-${random_id.audit_bucket_suffix.hex}"
 
   force_destroy = false
 
@@ -213,7 +213,7 @@ data "aws_iam_policy_document" "cloudtrail_bucket" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:${data.aws_partition.audit.partition}:cloudtrail:${data.aws_region.audit.name}:${data.aws_caller_identity.audit.account_id}:trail/${var.project_name}-multi-region"]
+      values   = ["arn:${data.aws_partition.audit.partition}:cloudtrail:${data.aws_region.audit.region}:${data.aws_caller_identity.audit.account_id}:trail/${var.project_name}-multi-region"]
     }
   }
 
@@ -241,7 +241,7 @@ data "aws_iam_policy_document" "cloudtrail_bucket" {
     condition {
       test     = "StringEquals"
       variable = "aws:SourceArn"
-      values   = ["arn:${data.aws_partition.audit.partition}:cloudtrail:${data.aws_region.audit.name}:${data.aws_caller_identity.audit.account_id}:trail/${var.project_name}-multi-region"]
+      values   = ["arn:${data.aws_partition.audit.partition}:cloudtrail:${data.aws_region.audit.region}:${data.aws_caller_identity.audit.account_id}:trail/${var.project_name}-multi-region"]
     }
   }
 
