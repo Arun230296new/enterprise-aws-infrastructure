@@ -1,4 +1,4 @@
-pipeline {
+﻿pipeline {
     agent any
 
     options {
@@ -194,7 +194,7 @@ pipeline {
                             install "$WORKSPACE/linux-amd64/helm" "$WORKSPACE/bin/helm"
                             rm -rf "$WORKSPACE/linux-amd64" "$WORKSPACE/helm.tgz"
                         fi
-                        export PATH="$WORKSPACE/bin:$PATH"
+                        export PATH="$WORKSPACE/bin:/snap/bin:$PATH"
 
                         aws eks update-kubeconfig \
                           --region "$AWS_DEFAULT_REGION" \
@@ -224,7 +224,6 @@ pipeline {
                           --wait --timeout 10m
 
                         kubectl apply -f "$WORKSPACE/platform/argocd/projects/enterprise-platform.yaml"
-                        kubectl apply -f "$WORKSPACE/platform/argocd/applicationsets/enterprise-environments.yaml"
 
                         # Argo Rollouts
                         helm upgrade --install argo-rollouts argo/argo-rollouts \
@@ -262,7 +261,8 @@ pipeline {
                           "$WORKSPACE/platform/logging/fluent-bit/values.yaml" \
                           > "$WORKSPACE/fluent-bit-values.yaml"
 
-                        helm upgrade --install fluent-bit eks/aws-for-fluent-bit \
+                        helm template fluent-bit eks/aws-for-fluent-bit --version 0.2.0 --namespace logging --values "$WORKSPACE/fluent-bit-values.yaml" >/dev/null
+                        helm upgrade --install fluent-bit eks/aws-for-fluent-bit --version 0.2.0 \
                           --namespace logging \
                           --values "$WORKSPACE/fluent-bit-values.yaml" \
                           --wait --timeout 10m
@@ -292,10 +292,13 @@ pipeline {
 
                         # OpenTelemetry Collector
                         kubectl apply -f "$WORKSPACE/platform/observability/opentelemetry/namespace.yaml"
-                        helm upgrade --install opentelemetry-collector open-telemetry/opentelemetry-collector \
+                        helm template opentelemetry-collector open-telemetry/opentelemetry-collector --version 0.114.0 --namespace observability --values "$WORKSPACE/platform/observability/opentelemetry/values.yaml" >/dev/null
+                        helm upgrade --install opentelemetry-collector open-telemetry/opentelemetry-collector --version 0.114.0 \
                           --namespace observability \
                           --values "$WORKSPACE/platform/observability/opentelemetry/values.yaml" \
                           --wait --timeout 10m
+
+                        kubectl apply -f "$WORKSPACE/platform/argocd/applicationsets/enterprise-environments.yaml"
 
                         echo "Platform bootstrap completed. Checking platform pods..."
                         kubectl get pods -A
