@@ -1,72 +1,78 @@
-apiVersion: argoproj.io/v1alpha1
+﻿apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   name: backend
   namespace: prod
 spec:
   replicas: 3
-  revisionHistoryLimit: 3
-
+  revisionHistoryLimit: 5
   selector:
     matchLabels:
       app: backend
-
   template:
     metadata:
       labels:
         app: backend
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: backend
           image: ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/enterprise-three-tier/backend:REPLACE_WITH_IMMUTABLE_TAG
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
-              containerPort: 3000
+              containerPort: 5000
           readinessProbe:
             httpGet:
-              path: /health
+              path: /health/ready
               port: http
             periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 3
+            timeoutSeconds: 5
           livenessProbe:
             httpGet:
-              path: /health
+              path: /health/live
               port: http
             initialDelaySeconds: 20
             periodSeconds: 20
-            timeoutSeconds: 3
           resources:
             requests:
-              cpu: 100m
-              memory: 128Mi
+              cpu: 200m
+              memory: 256Mi
             limits:
-              cpu: 500m
+              cpu: 1000m
               memory: 512Mi
-
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
   strategy:
     canary:
       stableService: backend-active
       canaryService: backend-preview
-
       trafficRouting:
         alb:
           ingress: enterprise-prod-backend-ingress
-          servicePort: 3000
-
+          servicePort: 5000
       steps:
         - setWeight: 20
         - pause:
             duration: 2m
         - analysis:
             templates:
-              - templateName: application-error-rate
+              - templateName: backend-pod-restarts
         - setWeight: 50
         - pause:
             duration: 5m
         - analysis:
             templates:
-              - templateName: application-error-rate
+              - templateName: backend-pod-restarts
         - setWeight: 100
-
       abortScaleDownDelaySeconds: 30

@@ -1,72 +1,85 @@
-apiVersion: argoproj.io/v1alpha1
+﻿apiVersion: argoproj.io/v1alpha1
 kind: Rollout
 metadata:
   name: frontend
   namespace: prod
 spec:
   replicas: 3
-  revisionHistoryLimit: 3
-
+  revisionHistoryLimit: 5
   selector:
     matchLabels:
       app: frontend
-
   template:
     metadata:
       labels:
         app: frontend
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: frontend
           image: ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/enterprise-three-tier/frontend:REPLACE_WITH_IMMUTABLE_TAG
+          imagePullPolicy: IfNotPresent
           ports:
             - name: http
-              containerPort: 80
+              containerPort: 8080
           readinessProbe:
             httpGet:
               path: /
               port: http
             periodSeconds: 10
-            timeoutSeconds: 3
-            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /
               port: http
             initialDelaySeconds: 15
             periodSeconds: 20
-            timeoutSeconds: 3
-          resources:
-            requests:
-              cpu: 100m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
-
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: nginx-tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: nginx-run
+              mountPath: /var/run
+      volumes:
+        - name: nginx-tmp
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        - name: nginx-run
+          emptyDir: {}
   strategy:
     canary:
       stableService: frontend-stable
       canaryService: frontend-canary
-
       trafficRouting:
         alb:
           ingress: enterprise-prod-frontend-ingress
           servicePort: 80
-
       steps:
         - setWeight: 20
         - pause:
             duration: 2m
         - analysis:
             templates:
-              - templateName: application-error-rate
+              - templateName: frontend-pod-restarts
         - setWeight: 50
         - pause:
             duration: 5m
         - analysis:
             templates:
-              - templateName: application-error-rate
+              - templateName: frontend-pod-restarts
         - setWeight: 100
-
       abortScaleDownDelaySeconds: 30
