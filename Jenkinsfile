@@ -150,8 +150,16 @@ case "$JENKINS_PUBLIC_IP" in
         ;;
 esac
 
-export TF_VAR_cluster_public_access_cidrs="[\"${JENKINS_PUBLIC_IP}/32\"]"
-terraform plan -input=false -out=shared.tfplan
+# Generate a valid Terraform JSON variable file.
+printf '{"cluster_public_access_cidrs":["%s/32"]}\n' \
+  "$JENKINS_PUBLIC_IP" > jenkins.auto.tfvars.json
+
+echo "Generated Terraform variable file:"
+cat jenkins.auto.tfvars.json
+
+terraform plan -input=false \
+  -var-file=jenkins.auto.tfvars.json \
+  -out=shared.tfplan
                     '''
                 }
             }
