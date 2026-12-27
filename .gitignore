@@ -6,10 +6,10 @@
 crash.log
 crash.*.log
 
-# Sensitive variable files
-*.tfvars
+# Ignore only secret variable files
+*.secret.tfvars
+*.secret.tfvars.json
 *.tfvars.json
-!terraform.example.tfvars
 
 # Terraform override files
 override.tf
@@ -23,7 +23,6 @@ override.tf.json
 !.env.example
 *.pem
 *.key
-secrets/
 
 # IDE and operating system
 .vscode/
