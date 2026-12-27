@@ -47,14 +47,14 @@ module "security" {
 module "eks" {
   source = "../../modules/eks"
 
-  project_name           = var.project_name
-  cluster_version        = var.eks_cluster_version
-  private_subnet_ids     = module.networking.private_subnet_ids
-  node_instance_types    = var.eks_node_instance_types
-  node_desired_size      = var.eks_node_desired_size
-  node_min_size          = var.eks_node_min_size
-  node_max_size          = var.eks_node_max_size
-  node_security_group_id = module.security.eks_nodes_security_group_id
+  project_name                = var.project_name
+  cluster_version             = var.eks_cluster_version
+  private_subnet_ids          = module.networking.private_subnet_ids
+  node_instance_types         = var.eks_node_instance_types
+  node_desired_size           = var.eks_node_desired_size
+  node_min_size               = var.eks_node_min_size
+  node_max_size               = var.eks_node_max_size
+  node_security_group_id      = module.security.eks_nodes_security_group_id
   cluster_public_access_cidrs = ["3.24.110.88/32"]
 }
 
