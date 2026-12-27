@@ -132,11 +132,11 @@ data "aws_partition" "current" {}
 module "iam" {
   source = "../../modules/iam"
 
-  project_name             = var.project_name
-  aws_region               = var.aws_region
-  oidc_provider_arn        = module.eks.oidc_provider_arn
-  oidc_issuer_url          = trimprefix(module.eks.cluster_oidc_issuer_url, "https://")
-  secrets_kms_key_arn      = module.secrets.kms_key_arn
+  project_name              = var.project_name
+  aws_region                = var.aws_region
+  oidc_provider_arn         = module.eks.oidc_provider_arn
+  oidc_issuer_url           = trimprefix(module.eks.cluster_oidc_issuer_url, "https://")
+  secrets_kms_key_arn       = module.secrets.kms_key_arn
   application_log_group_arn = module.monitoring.application_log_group_arn
 
   secret_arn_prefix = "arn:${data.aws_partition.current.partition}:secretsmanager:${var.aws_region}:${data.aws_caller_identity.current.account_id}:secret:${var.project_name}/*"
