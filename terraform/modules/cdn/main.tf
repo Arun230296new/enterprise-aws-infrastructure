@@ -1,4 +1,4 @@
-﻿resource "aws_wafv2_web_acl" "cloudfront" {
+resource "aws_wafv2_web_acl" "cloudfront" {
   provider = aws.us_east_1
 
   name        = "${var.project_name}-cloudfront-waf"
@@ -87,6 +87,25 @@
   }
 }
 
+resource "aws_cloudwatch_log_group" "waf" {
+  provider = aws.us_east_1
+
+  name              = "aws-waf-logs-${var.project_name}"
+  retention_in_days = 90
+
+  tags = {
+    Project   = var.project_name
+    ManagedBy = "Terraform"
+  }
+}
+
+resource "aws_wafv2_web_acl_logging_configuration" "cloudfront" {
+  provider = aws.us_east_1
+
+  resource_arn            = aws_wafv2_web_acl.cloudfront.arn
+  log_destination_configs = [aws_cloudwatch_log_group.waf.arn]
+}
+
 resource "aws_cloudfront_distribution" "main" {
   enabled         = true
   is_ipv6_enabled = true
@@ -106,6 +125,7 @@ resource "aws_cloudfront_distribution" "main" {
     }
   }
 
+  # Frontend static content.
   default_cache_behavior {
     target_origin_id       = "${var.project_name}-alb-origin"
     viewer_protocol_policy = "redirect-to-https"
@@ -117,6 +137,7 @@ resource "aws_cloudfront_distribution" "main" {
     compress        = true
   }
 
+  # API requests must not use a shared cache.
   ordered_cache_behavior {
     path_pattern           = "/api/*"
     target_origin_id       = "${var.project_name}-alb-origin"
@@ -149,7 +170,7 @@ resource "aws_cloudfront_distribution" "main" {
     cloudfront_default_certificate = var.acm_certificate_arn == null
     acm_certificate_arn             = var.acm_certificate_arn
     ssl_support_method              = var.acm_certificate_arn == null ? null : "sni-only"
-    minimum_protocol_version        = var.acm_certificate_arn == null ? "TLSv1" : "TLSv1.2_2021"
+    minimum_protocol_version        = var.acm_certificate_arn == null ? null : "TLSv1.2_2021"
   }
 
   tags = {
@@ -157,5 +178,8 @@ resource "aws_cloudfront_distribution" "main" {
     Project   = var.project_name
     ManagedBy = "Terraform"
   }
-}
 
+  depends_on = [
+    aws_wafv2_web_acl_logging_configuration.cloudfront
+  ]
+}

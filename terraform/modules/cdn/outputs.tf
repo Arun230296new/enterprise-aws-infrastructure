@@ -17,3 +17,8 @@ output "waf_web_acl_arn" {
   description = "CloudFront WAF Web ACL ARN"
   value       = aws_wafv2_web_acl.cloudfront.arn
 }
+
+output "waf_log_group_name" {
+  description = "CloudFront WAF log group name"
+  value       = aws_cloudwatch_log_group.waf.name
+}

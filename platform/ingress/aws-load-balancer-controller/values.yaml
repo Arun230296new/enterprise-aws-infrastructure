@@ -1,4 +1,4 @@
-clusterName: enterprise-eks
+clusterName: enterprise-three-tier-eks
 
 region: ap-southeast-2
 vpcId: REPLACE_WITH_TERRAFORM_VPC_ID
@@ -7,7 +7,7 @@ serviceAccount:
   create: true
   name: aws-load-balancer-controller
   annotations:
-    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/AWSLoadBalancerControllerRole
+    eks.amazonaws.com/role-arn: REPLACE_WITH_LOAD_BALANCER_CONTROLLER_ROLE_ARN
 
 replicaCount: 2
 

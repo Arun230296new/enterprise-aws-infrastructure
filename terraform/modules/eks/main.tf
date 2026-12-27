@@ -1,4 +1,4 @@
-﻿resource "aws_iam_role" "cluster" {
+resource "aws_iam_role" "cluster" {
   name = "${var.project_name}-eks-cluster-role"
 
   assume_role_policy = jsonencode({
@@ -43,7 +43,7 @@ resource "aws_eks_cluster" "main" {
   vpc_config {
     subnet_ids              = var.private_subnet_ids
     endpoint_private_access = true
-    endpoint_public_access  = true
+    endpoint_public_access  = false
   }
 
   depends_on = [
@@ -166,6 +166,55 @@ resource "aws_iam_openid_connect_provider" "eks" {
 
   tags = {
     Name    = "${var.project_name}-eks-oidc"
+    Project = var.project_name
+  }
+}
+
+# EBS CSI driver IRSA role.
+resource "aws_iam_role" "ebs_csi" {
+  name = "${var.project_name}-ebs-csi-irsa"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Federated = aws_iam_openid_connect_provider.eks.arn
+      }
+      Action = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = {
+          "${trimprefix(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://")}:aud" = "sts.amazonaws.com"
+          "${trimprefix(aws_eks_cluster.main.identity[0].oidc[0].issuer, "https://")}:sub" = "system:serviceaccount:kube-system:ebs-csi-controller-sa"
+        }
+      }
+    }]
+  })
+
+  tags = {
+    Project = var.project_name
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "ebs_csi" {
+  role       = aws_iam_role.ebs_csi.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+}
+
+resource "aws_eks_addon" "ebs_csi" {
+  cluster_name             = aws_eks_cluster.main.name
+  addon_name               = "aws-ebs-csi-driver"
+  service_account_role_arn = aws_iam_role.ebs_csi.arn
+
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "PRESERVE"
+
+  depends_on = [
+    aws_eks_node_group.main,
+    aws_iam_role_policy_attachment.ebs_csi
+  ]
+
+  tags = {
     Project = var.project_name
   }
 }

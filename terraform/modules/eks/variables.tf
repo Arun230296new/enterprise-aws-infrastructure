@@ -1,14 +1,17 @@
 variable "project_name" {
-  type = string
+  description = "Project identifier"
+  type        = string
 }
 
 variable "cluster_version" {
-  type    = string
-  default = "1.34"
+  description = "Kubernetes version supported by Amazon EKS"
+  type        = string
+  default     = "1.34"
 }
 
 variable "private_subnet_ids" {
-  type = list(string)
+  description = "Private subnets for EKS control plane and worker nodes"
+  type        = list(string)
 }
 
 variable "node_instance_types" {

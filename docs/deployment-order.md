@@ -1,41 +1,74 @@
 # Deployment Order
 
-## Phase 1 - Bootstrap
-1. Review Terraform bootstrap configuration.
-2. Prepare remote state storage and locking.
-3. Confirm encryption and access restrictions.
+Do not execute deployment steps until the configuration and cost review
+has been completed.
 
-## Phase 2 - AWS Infrastructure
-1. Networking and VPC.
-2. Security groups.
-3. EKS and managed node group.
-4. IAM and OIDC.
-5. ECR repositories.
-6. RDS MySQL.
-7. Secrets Manager.
-8. CloudWatch and SNS.
+## Phase 1 - State bootstrap
 
-## Phase 3 - Global Infrastructure
-1. Review CloudFront and WAF configuration.
-2. Confirm ALB origin and certificates.
-3. Deploy CloudFront and WAF.
-4. Configure DNS.
+1. Review terraform/bootstrap.
+2. Choose a globally unique S3 state bucket name.
+3. Enable state encryption and versioning.
+4. Create the state bucket.
+5. Update backend.hcl files with the actual bucket name.
+6. Migrate state only after confirming the backend configuration.
 
-## Phase 4 - Kubernetes Platform
+Bootstrap state remains separate from platform state.
+
+## Phase 2 - Shared AWS infrastructure
+
+1. VPC and subnet networking.
+2. Internet and NAT routing.
+3. Security groups.
+4. EKS cluster and managed node group.
+5. EKS OIDC provider.
+6. EBS CSI add-on and gp3 StorageClass.
+7. ECR repositories.
+8. RDS MySQL and private database subnet group.
+9. KMS and Secrets Manager.
+10. IAM roles and policies.
+11. CloudWatch log groups, alarms and SNS.
+12. CloudTrail audit trail.
+
+The EKS API endpoint is private. Administrative access and CI/CD
+runners must have a valid network path into the VPC.
+
+## Phase 3 - Global delivery
+
+1. Confirm the ALB origin hostname and HTTPS certificate.
+2. Configure CloudFront and WAF in us-east-1.
+3. Configure the viewer certificate and DNS aliases.
+4. Confirm API requests are not cached.
+5. Verify the origin request policy and host routing.
+
+## Phase 4 - Kubernetes platform
+
 1. AWS Load Balancer Controller.
 2. Argo CD.
-3. External Secrets.
+3. External Secrets Operator.
 4. Argo Rollouts.
 5. Fluent Bit.
 6. Prometheus and Grafana.
-7. OpenTelemetry.
-8. Ingress and network policies.
+7. OpenTelemetry Collector.
+8. Network policies and ingress resources.
+9. Persistent storage.
 
-## Phase 5 - Application
-1. Connect Repo 3 to Argo CD.
-2. Deploy DEV and validate.
-3. Deploy QA and validate.
-4. Deploy PROD using Canary.
-5. Verify monitoring, logging and rollback.
+## Phase 5 - Application delivery
 
-Do not deploy until configuration review and explicit approval are complete.
+1. Build and publish application images through Repo 1 pipeline.
+2. Use immutable image tags.
+3. Configure Repo 3 GitOps overlays.
+4. Deploy DEV and verify health.
+5. Deploy QA and perform validation.
+6. Deploy PROD using controlled Canary.
+7. Verify monitoring, logs, alerts and rollback behavior.
+
+## Before production
+
+- Verify database backups and restore procedure.
+- Verify secret access from each environment.
+- Verify application health and metrics.
+- Verify Canary analysis metrics exist.
+- Verify ALB listener rules and health checks.
+- Verify CloudFront API caching is disabled.
+- Verify rollback procedures.
+- Review AWS costs and alert thresholds.

@@ -1,31 +1,54 @@
-﻿# Global CloudFront and WAF
+# CloudFront and WAF
 
-This is a separate Terraform root for global edge resources.
+This root configures the global CloudFront distribution and its CloudFront-scope
+AWS WAF Web ACL.
 
-Region:
-- us-east-1
+## Regions
 
-Resources:
-- CloudFront distribution
-- AWS WAFv2 global Web ACL
-- AWS managed Common Rule Set
-- AWS managed Known Bad Inputs Rule Set
-- Per-IP rate-based blocking rule
+- CloudFront viewer ACM certificate: us-east-1
+- CloudFront-scope WAF: us-east-1
+- Application ALB: ap-southeast-2
 
-Origin:
-- Application Load Balancer DNS hostname
+## Origin DNS and TLS
 
-Traffic:
-- HTTP requests redirect to HTTPS at CloudFront.
-- API paths use a separate cache behavior.
-- API requests are not cached.
-- Static GET/HEAD/OPTIONS requests use the managed optimized caching policy.
+Do not use the ALB-generated DNS hostname as the HTTPS origin unless its
+certificate name can be validated.
 
-Before deployment:
-1. Deploy the regional infrastructure.
-2. Obtain the deployed ALB DNS hostname.
-3. If using a custom domain, create and validate its ACM certificate in us-east-1.
-4. Configure DNS to point the custom domain to CloudFront.
-5. Set the required values in terraform.tfvars.
+Provide a custom origin DNS name that:
 
-Do not use the example ALB hostname as a real endpoint.
+1. Resolves to the application ALB.
+2. Is covered by the ALB HTTPS certificate.
+3. Is used as alb_origin_domain_name.
+
+The ALB certificate should cover both the origin hostname and the viewer
+application hostname when the viewer Host header is forwarded.
+
+The API origin request policy forwards viewer headers, cookies and query
+strings. The ingress host rule must match the viewer hostname.
+
+## Cache behavior
+
+- Frontend static GET/HEAD/OPTIONS requests use the managed optimized cache.
+- /api/* uses the managed CachingDisabled policy.
+- API requests are not shared-cached by CloudFront.
+- HTTP viewer requests redirect to HTTPS.
+
+## WAF
+
+The Web ACL includes:
+
+- AWS Managed Common Rule Set
+- AWS Managed Known Bad Inputs Rule Set
+- Per-IP rate-based blocking
+- CloudWatch WAF logging in us-east-1
+
+Review WAF sampled requests and logs before changing managed rule behavior.
+
+## Required values before deployment
+
+- ALB custom origin DNS name
+- CloudFront viewer ACM certificate ARN in us-east-1
+- Viewer domain aliases
+- DNS records for viewer and origin hostnames
+
+No resources are created until Terraform is explicitly initialized and applied.

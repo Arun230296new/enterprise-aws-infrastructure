@@ -1,4 +1,4 @@
-﻿resource "aws_security_group" "alb" {
+resource "aws_security_group" "alb" {
   name        = "${var.project_name}-alb-sg"
   description = "Public application load balancer security group"
   vpc_id      = var.vpc_id
@@ -20,6 +20,7 @@
   }
 
   egress {
+    description = "Outbound to application targets"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
@@ -27,19 +28,28 @@
   }
 
   tags = {
-    Name = "${var.project_name}-alb-sg"
+    Name    = "${var.project_name}-alb-sg"
+    Project = var.project_name
   }
 }
 
 resource "aws_security_group" "eks_nodes" {
   name        = "${var.project_name}-eks-nodes-sg"
-  description = "EKS worker node security group"
+  description = "EKS worker nodes and pod application traffic"
   vpc_id      = var.vpc_id
 
   ingress {
-    description     = "Application traffic from ALB to NodePort services"
-    from_port       = 30000
-    to_port         = 32767
+    description     = "Frontend pod traffic from ALB IP targets"
+    from_port       = 80
+    to_port         = 80
+    protocol        = "tcp"
+    security_groups = [aws_security_group.alb.id]
+  }
+
+  ingress {
+    description     = "Backend pod traffic from ALB IP targets"
+    from_port       = 3000
+    to_port         = 3000
     protocol        = "tcp"
     security_groups = [aws_security_group.alb.id]
   }
@@ -61,7 +71,8 @@ resource "aws_security_group" "eks_nodes" {
   }
 
   tags = {
-    Name = "${var.project_name}-eks-nodes-sg"
+    Name    = "${var.project_name}-eks-nodes-sg"
+    Project = var.project_name
   }
 }
 
@@ -86,6 +97,7 @@ resource "aws_security_group" "database" {
   }
 
   tags = {
-    Name = "${var.project_name}-rds-sg"
+    Name    = "${var.project_name}-rds-sg"
+    Project = var.project_name
   }
 }

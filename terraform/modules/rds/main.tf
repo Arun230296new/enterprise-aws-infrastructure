@@ -1,4 +1,8 @@
-﻿resource "aws_db_subnet_group" "main" {
+resource "random_id" "snapshot" {
+  byte_length = 4
+}
+
+resource "aws_db_subnet_group" "main" {
   name       = "${var.project_name}-db-subnets"
   subnet_ids = var.database_subnet_ids
 
@@ -27,16 +31,17 @@ resource "aws_db_instance" "main" {
   vpc_security_group_ids = [var.database_security_group_id]
   publicly_accessible    = false
 
-  multi_az                  = false
-  backup_retention_period   = var.backup_retention_period
-  backup_window             = "16:00-17:00"
-  maintenance_window        = "sun:17:00-sun:18:00"
+  multi_az                   = false
+  backup_retention_period    = var.backup_retention_period
+  backup_window              = "16:00-17:00"
+  maintenance_window         = "sun:17:00-sun:18:00"
   auto_minor_version_upgrade = true
-  copy_tags_to_snapshot     = true
+  copy_tags_to_snapshot      = true
 
   deletion_protection = var.deletion_protection
   skip_final_snapshot = false
-  final_snapshot_identifier = "${var.project_name}-mysql-final"
+
+  final_snapshot_identifier = "${var.project_name}-mysql-final-${random_id.snapshot.hex}"
 
   enabled_cloudwatch_logs_exports = [
     "error",
@@ -55,4 +60,3 @@ resource "aws_db_instance" "main" {
     aws_db_subnet_group.main
   ]
 }
-

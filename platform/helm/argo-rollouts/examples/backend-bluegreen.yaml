@@ -5,6 +5,7 @@ metadata:
   namespace: prod
 spec:
   replicas: 2
+  revisionHistoryLimit: 3
 
   selector:
     matchLabels:
@@ -17,17 +18,26 @@ spec:
     spec:
       containers:
         - name: backend
-          image: ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/enterprise-backend:REPLACE_WITH_TAG
+          image: ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/enterprise-three-tier/backend:REPLACE_WITH_IMMUTABLE_TAG
           ports:
-            - containerPort: 3000
+            - name: http
+              containerPort: 3000
           readinessProbe:
             httpGet:
               path: /health
-              port: 3000
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
 
   strategy:
     blueGreen:
-      activeService: backend-active
-      previewService: backend-preview
+      activeService: backend-bluegreen-active
+      previewService: backend-bluegreen-preview
       autoPromotionEnabled: false
-      scaleDownDelaySeconds: 30
+      scaleDownDelaySeconds: 60
+      scaleDownDelayRevisionLimit: 2

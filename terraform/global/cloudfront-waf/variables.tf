@@ -1,30 +1,30 @@
-﻿variable "project_name" {
+variable "project_name" {
   description = "Project identifier"
   type        = string
   default     = "enterprise-three-tier"
 }
 
 variable "alb_origin_domain_name" {
-  description = "ALB DNS hostname used as CloudFront origin"
+  description = "Custom origin DNS name resolving to the ALB and covered by its HTTPS certificate"
   type        = string
 }
 
 variable "acm_certificate_arn" {
-  description = "ACM certificate ARN in us-east-1; null uses the CloudFront default certificate"
+  description = "CloudFront viewer ACM certificate ARN in us-east-1"
   type        = string
   default     = null
 }
 
 variable "aliases" {
-  description = "Custom domain names configured on CloudFront"
+  description = "Custom viewer domain names configured on CloudFront"
   type        = list(string)
   default     = []
 }
 
 variable "api_origin_request_policy_id" {
-  description = "Managed CloudFront origin request policy ID"
+  description = "CloudFront managed AllViewer origin request policy ID"
   type        = string
-  default     = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
+  default     = "216adef6-5c7f-47e4-b989-5492eafa07d3"
 }
 
 variable "waf_rate_limit" {

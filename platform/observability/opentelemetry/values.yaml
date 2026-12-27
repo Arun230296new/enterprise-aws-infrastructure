@@ -1,12 +1,17 @@
 mode: deployment
-
 replicaCount: 2
 
 image:
   repository: otel/opentelemetry-collector-k8s
+  tag: 0.145.0
+  pullPolicy: IfNotPresent
 
 command:
   name: otelcol-k8s
+
+serviceAccount:
+  create: true
+  name: opentelemetry-collector
 
 service:
   enabled: true
@@ -38,7 +43,6 @@ config:
       check_interval: 5s
       limit_percentage: 80
       spike_limit_percentage: 25
-
     batch:
       timeout: 5s
       send_batch_size: 1024
@@ -50,31 +54,17 @@ config:
   service:
     pipelines:
       traces:
-        receivers:
-          - otlp
-        processors:
-          - memory_limiter
-          - batch
-        exporters:
-          - debug
-
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [debug]
       metrics:
-        receivers:
-          - otlp
-        processors:
-          - memory_limiter
-          - batch
-        exporters:
-          - debug
-
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [debug]
       logs:
-        receivers:
-          - otlp
-        processors:
-          - memory_limiter
-          - batch
-        exporters:
-          - debug
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [debug]
 
 resources:
   requests:

@@ -2,9 +2,12 @@ prometheus:
   enabled: true
 
   prometheusSpec:
+    replicas: 1
     retention: 7d
     scrapeInterval: 30s
     evaluationInterval: 30s
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
 
     resources:
       requests:
@@ -17,16 +20,15 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         spec:
+          storageClassName: gp3
           accessModes:
             - ReadWriteOnce
-          storageClassName: gp3
           resources:
             requests:
               storage: 20Gi
 
 grafana:
   enabled: true
-
   replicas: 1
 
   persistence:
@@ -58,6 +60,7 @@ alertmanager:
   enabled: true
 
   alertmanagerSpec:
+    replicas: 1
     storage:
       volumeClaimTemplate:
         spec:

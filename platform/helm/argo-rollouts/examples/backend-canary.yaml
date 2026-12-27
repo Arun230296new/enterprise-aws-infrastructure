@@ -5,6 +5,7 @@ metadata:
   namespace: prod
 spec:
   replicas: 3
+  revisionHistoryLimit: 3
 
   selector:
     matchLabels:
@@ -17,22 +18,24 @@ spec:
     spec:
       containers:
         - name: backend
-          image: ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/enterprise-backend:REPLACE_WITH_TAG
+          image: ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/enterprise-three-tier/backend:REPLACE_WITH_IMMUTABLE_TAG
           ports:
             - name: http
               containerPort: 3000
           readinessProbe:
             httpGet:
               path: /health
-              port: 3000
-            initialDelaySeconds: 10
+              port: http
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
             httpGet:
               path: /health
-              port: 3000
+              port: http
             initialDelaySeconds: 20
             periodSeconds: 20
+            timeoutSeconds: 3
           resources:
             requests:
               cpu: 100m
@@ -48,7 +51,7 @@ spec:
 
       trafficRouting:
         alb:
-          ingress: enterprise-prod-ingress
+          ingress: enterprise-prod-backend-ingress
           servicePort: 3000
 
       steps:
@@ -57,13 +60,13 @@ spec:
             duration: 2m
         - analysis:
             templates:
-              - templateName: frontend-error-rate
+              - templateName: application-error-rate
         - setWeight: 50
         - pause:
             duration: 5m
         - analysis:
             templates:
-              - templateName: frontend-error-rate
+              - templateName: application-error-rate
         - setWeight: 100
 
       abortScaleDownDelaySeconds: 30

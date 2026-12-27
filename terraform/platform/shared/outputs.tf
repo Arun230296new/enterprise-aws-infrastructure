@@ -38,8 +38,24 @@ output "database_secret_arns" {
   value = module.secrets.database_secret_arns
 }
 
+output "secrets_kms_key_arn" {
+  value = module.secrets.kms_key_arn
+}
+
 output "cloudwatch_log_group" {
   value = module.monitoring.platform_log_group_name
+}
+
+output "application_log_group" {
+  value = module.monitoring.application_log_group_name
+}
+
+output "application_log_group_arn" {
+  value = module.monitoring.application_log_group_arn
+}
+
+output "audit_log_group" {
+  value = module.monitoring.audit_log_group_name
 }
 
 output "sns_alert_topic_arn" {
@@ -47,14 +63,27 @@ output "sns_alert_topic_arn" {
 }
 
 output "external_secrets_role_arn" {
-  description = "IAM role ARN for External Secrets service account"
-  value       = module.iam.external_secrets_role_arn
+  value = module.iam.external_secrets_role_arn
 }
 
-output "application_log_group" {
-  value = module.monitoring.application_log_group_name
+output "load_balancer_controller_role_arn" {
+  value = module.iam.load_balancer_controller_role_arn
 }
 
-output "audit_log_group" {
-  value = module.monitoring.audit_log_group_name
+output "fluent_bit_role_arn" {
+  value = module.iam.fluent_bit_role_arn
+}
+output "alb_security_group_id" {
+  description = "Security group ID for the application load balancer"
+  value       = module.security.alb_security_group_id
+}
+
+output "cloudtrail_bucket_name" {
+  description = "Dedicated audit log bucket"
+  value       = module.monitoring.cloudtrail_bucket_name
+}
+
+output "cloudtrail_trail_arn" {
+  description = "Multi-region CloudTrail trail ARN"
+  value       = module.monitoring.cloudtrail_trail_arn
 }
