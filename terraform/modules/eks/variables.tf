@@ -38,3 +38,8 @@ variable "node_security_group_id" {
   description = "Additional security group for EKS worker nodes"
   type        = string
 }
+variable "cluster_public_access_cidrs" {
+  description = "Allowed public EKS API CIDRs. Restrict to the Jenkins host."
+  type        = list(string)
+  default     = ["3.24.110.88/32"]
+}

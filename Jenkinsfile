@@ -158,6 +158,130 @@ pipeline {
             }
         }
 
+        stage('Kubernetes Platform Bootstrap') {
+            steps {
+                dir('terraform/platform/shared') {
+                    sh '''
+                        set -eu
+
+                        echo "Installing Helm if required..."
+                        mkdir -p "$WORKSPACE/bin"
+                        if ! command -v helm >/dev/null 2>&1; then
+                            HELM_VERSION="v3.17.3"
+                            curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" -o "$WORKSPACE/helm.tgz"
+                            tar -xzf "$WORKSPACE/helm.tgz" -C "$WORKSPACE"
+                            install "$WORKSPACE/linux-amd64/helm" "$WORKSPACE/bin/helm"
+                            rm -rf "$WORKSPACE/linux-amd64" "$WORKSPACE/helm.tgz"
+                        fi
+                        export PATH="$WORKSPACE/bin:$PATH"
+
+                        aws eks update-kubeconfig \
+                          --region "$AWS_DEFAULT_REGION" \
+                          --name enterprise-three-tier-eks
+
+                        kubectl get nodes
+
+                        VPC_ID=$(terraform output -raw vpc_id)
+                        ESO_ROLE=$(terraform output -raw external_secrets_role_arn)
+                        ALB_ROLE=$(terraform output -raw load_balancer_controller_role_arn)
+                        FLUENT_ROLE=$(terraform output -raw fluent_bit_role_arn)
+
+                        helm repo add argo https://argoproj.github.io/argo-helm
+                        helm repo add external-secrets https://charts.external-secrets.io
+                        helm repo add eks https://aws.github.io/eks-charts
+                        helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+                        helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+                        helm repo update
+
+                        # Persistent storage
+                        kubectl apply -f "$WORKSPACE/platform/storage/gp3-storageclass.yaml"
+
+                        # Argo CD
+                        helm upgrade --install argocd argo/argo-cd \
+                          --namespace argocd --create-namespace \
+                          --values "$WORKSPACE/platform/helm/argocd/values.yaml" \
+                          --wait --timeout 10m
+
+                        kubectl apply -f "$WORKSPACE/platform/argocd/projects/enterprise-platform.yaml"
+                        kubectl apply -f "$WORKSPACE/platform/argocd/applicationsets/enterprise-environments.yaml"
+
+                        # Argo Rollouts
+                        helm upgrade --install argo-rollouts argo/argo-rollouts \
+                          --namespace argo-rollouts --create-namespace \
+                          --values "$WORKSPACE/platform/helm/argo-rollouts/values.yaml" \
+                          --wait --timeout 10m
+
+                        # External Secrets Operator and AWS IRSA
+                        sed "s|REPLACE_WITH_EXTERNAL_SECRETS_ROLE_ARN|$ESO_ROLE|g" \
+                          "$WORKSPACE/platform/helm/external-secrets/values.yaml" \
+                          > "$WORKSPACE/external-secrets-values.yaml"
+
+                        helm upgrade --install external-secrets external-secrets/external-secrets \
+                          --namespace external-secrets --create-namespace \
+                          --values "$WORKSPACE/external-secrets-values.yaml" \
+                          --wait --timeout 10m
+
+                        kubectl apply -f "$WORKSPACE/platform/helm/external-secrets/cluster-secret-store.yaml"
+
+                        # AWS Load Balancer Controller and AWS IRSA
+                        sed -e "s|REPLACE_WITH_TERRAFORM_VPC_ID|$VPC_ID|g" \
+                            -e "s|REPLACE_WITH_LOAD_BALANCER_CONTROLLER_ROLE_ARN|$ALB_ROLE|g" \
+                          "$WORKSPACE/platform/ingress/aws-load-balancer-controller/values.yaml" \
+                          > "$WORKSPACE/alb-controller-values.yaml"
+
+                        helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller \
+                          --namespace kube-system \
+                          --set clusterName=enterprise-three-tier-eks \
+                          --values "$WORKSPACE/alb-controller-values.yaml" \
+                          --wait --timeout 10m
+
+                        # Fluent Bit and CloudWatch logging
+                        kubectl apply -f "$WORKSPACE/platform/logging/namespace.yaml"
+                        sed "s|REPLACE_WITH_FLUENT_BIT_IRSA_ROLE_ARN|$FLUENT_ROLE|g" \
+                          "$WORKSPACE/platform/logging/fluent-bit/values.yaml" \
+                          > "$WORKSPACE/fluent-bit-values.yaml"
+
+                        helm upgrade --install fluent-bit eks/aws-for-fluent-bit \
+                          --namespace logging \
+                          --values "$WORKSPACE/fluent-bit-values.yaml" \
+                          --wait --timeout 10m
+
+                        # Grafana admin credential: persist securely in SSM.
+                        kubectl apply -f "$WORKSPACE/platform/monitoring/namespace.yaml"
+                        GRAFANA_PARAM="/enterprise-three-tier/grafana/admin-password"
+                        if aws ssm get-parameter --name "$GRAFANA_PARAM" --with-decryption >/dev/null 2>&1; then
+                            GRAFANA_PASSWORD=$(aws ssm get-parameter --name "$GRAFANA_PARAM" --with-decryption --query Parameter.Value --output text)
+                        else
+                            GRAFANA_PASSWORD=$(openssl rand -hex 24)
+                            aws ssm put-parameter --name "$GRAFANA_PARAM" --type SecureString --value "$GRAFANA_PASSWORD" --description "Enterprise Grafana admin password"
+                        fi
+
+                        kubectl create secret generic grafana-admin \
+                          --namespace monitoring \
+                          --from-literal=admin-user=admin \
+                          --from-literal=admin-password="$GRAFANA_PASSWORD" \
+                          --dry-run=client -o yaml | kubectl apply -f -
+
+                        unset GRAFANA_PASSWORD
+
+                        helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+                          --namespace monitoring \
+                          --values "$WORKSPACE/platform/monitoring/prometheus/values.yaml" \
+                          --wait --timeout 15m
+
+                        # OpenTelemetry Collector
+                        kubectl apply -f "$WORKSPACE/platform/observability/opentelemetry/namespace.yaml"
+                        helm upgrade --install opentelemetry-collector open-telemetry/opentelemetry-collector \
+                          --namespace observability \
+                          --values "$WORKSPACE/platform/observability/opentelemetry/values.yaml" \
+                          --wait --timeout 10m
+
+                        echo "Platform bootstrap completed. Checking platform pods..."
+                        kubectl get pods -A
+                    '''
+                }
+            }
+        }
         stage('CloudFront WAF - Plan') {
             when {
                 expression { params.RUN_GLOBAL_CLOUDFRONT_WAF }
