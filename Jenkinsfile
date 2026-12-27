@@ -150,9 +150,8 @@ case "$JENKINS_PUBLIC_IP" in
         ;;
 esac
 
-terraform plan -input=false \
-  -var="cluster_public_access_cidrs=[\"${JENKINS_PUBLIC_IP}/32\"]" \
-  -out=shared.tfplan
+export TF_VAR_cluster_public_access_cidrs="[\"${JENKINS_PUBLIC_IP}/32\"]"
+terraform plan -input=false -out=shared.tfplan
                     '''
                 }
             }
