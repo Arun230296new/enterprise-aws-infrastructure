@@ -64,9 +64,21 @@ pipeline {
                         elif aws s3api head-bucket \
                           --bucket "$STATE_BUCKET_NAME" 2>/dev/null; then
 
-                            echo "State bucket exists but bootstrap state is missing."
-                            echo "Stopping to prevent accidental resource recreation."
-                            exit 1
+                            echo "Existing state bucket found. Recovering Terraform state."
+
+                            terraform init -reconfigure -input=false \
+                              -backend-config="bucket=${STATE_BUCKET_NAME}" \
+                              -backend-config="key=${BOOTSTRAP_STATE_KEY}" \
+                              -backend-config="region=${AWS_DEFAULT_REGION}" \
+                              -backend-config="encrypt=true" \
+                              -backend-config="use_lockfile=true"
+
+                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket.terraform_state "$STATE_BUCKET_NAME"
+                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_versioning.terraform_state "$STATE_BUCKET_NAME"
+                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_server_side_encryption_configuration.terraform_state "$STATE_BUCKET_NAME"
+                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_public_access_block.terraform_state "$STATE_BUCKET_NAME"
+                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_ownership_controls.terraform_state "$STATE_BUCKET_NAME"
+                            terraform import -input=false -var="state_bucket_name=${STATE_BUCKET_NAME}" aws_s3_bucket_policy.terraform_state "$STATE_BUCKET_NAME"
 
                         else
                             echo "First bootstrap run. Preparing temporary local state."
@@ -99,14 +111,18 @@ pipeline {
 
                         terraform apply -input=false bootstrap.tfplan
 
-                        terraform init -migrate-state -force-copy -input=false \
-                          -backend-config="bucket=${STATE_BUCKET_NAME}" \
-                          -backend-config="key=${BOOTSTRAP_STATE_KEY}" \
-                          -backend-config="region=${AWS_DEFAULT_REGION}" \
-                          -backend-config="encrypt=true" \
-                          -backend-config="use_lockfile=true"
+                        if [ -f versions.tf.s3 ]; then
+                            mv versions.tf.s3 versions.tf
 
-                        echo "Bootstrap state migrated to S3."
+                            terraform init -migrate-state -force-copy -input=false \
+                              -backend-config="bucket=${STATE_BUCKET_NAME}" \
+                              -backend-config="key=${BOOTSTRAP_STATE_KEY}" \
+                              -backend-config="region=${AWS_DEFAULT_REGION}" \
+                              -backend-config="encrypt=true" \
+                              -backend-config="use_lockfile=true"
+
+                            echo "Bootstrap state successfully migrated to S3."
+                        fi
                     '''
                 }
             }
