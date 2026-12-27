@@ -69,7 +69,9 @@ pipeline {
                             exit 1
 
                         else
-                            echo "First bootstrap run. Initializing temporary local state."
+                            echo "First bootstrap run. Preparing temporary local state."
+                            cp versions.tf versions.tf.s3
+                            sed -i '/backend "s3" {}/d' versions.tf
                             terraform init -backend=false -input=false
                         fi
 
