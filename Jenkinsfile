@@ -1,4 +1,4 @@
-﻿pipeline {
+pipeline {
     agent any
 
     options {
@@ -17,6 +17,7 @@
         AWS_DEFAULT_REGION = 'ap-southeast-2'
         EXPECTED_ACCOUNT_ID = '239568035114'
         TF_IN_AUTOMATION = 'true'
+        BOOTSTRAP_STATE_KEY = 'enterprise-aws-infrastructure/bootstrap/terraform.tfstate'
     }
 
     stages {
@@ -32,7 +33,10 @@
                     set -eu
                     ACTUAL_ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
                     echo "Connected AWS account: $ACTUAL_ACCOUNT"
-                    [ "$ACTUAL_ACCOUNT" = "$EXPECTED_ACCOUNT_ID" ] || exit 1
+                    [ "$ACTUAL_ACCOUNT" = "$EXPECTED_ACCOUNT_ID" ] || {
+                        echo "AWS account mismatch. Stopping."
+                        exit 1
+                    }
                 '''
             }
         }
@@ -42,7 +46,31 @@
                 dir('terraform/bootstrap') {
                     sh '''
                         set -eu
-                        terraform init -input=false
+
+                        if aws s3api head-object \
+                          --bucket "$STATE_BUCKET_NAME" \
+                          --key "$BOOTSTRAP_STATE_KEY" >/dev/null 2>&1; then
+
+                            echo "Existing remote bootstrap state found."
+                            terraform init -reconfigure -input=false \
+                              -backend-config="bucket=${STATE_BUCKET_NAME}" \
+                              -backend-config="key=${BOOTSTRAP_STATE_KEY}" \
+                              -backend-config="region=${AWS_DEFAULT_REGION}" \
+                              -backend-config="encrypt=true" \
+                              -backend-config="use_lockfile=true"
+
+                        elif aws s3api head-bucket \
+                          --bucket "$STATE_BUCKET_NAME" 2>/dev/null; then
+
+                            echo "State bucket exists but bootstrap state is missing."
+                            echo "Stopping to prevent accidental resource recreation."
+                            exit 1
+
+                        else
+                            echo "First bootstrap run. Initializing temporary local state."
+                            terraform init -backend=false -input=false
+                        fi
+
                         terraform fmt -check -recursive
                         terraform validate
                         terraform plan -input=false \
@@ -59,10 +87,23 @@
             }
         }
 
-        stage('Bootstrap State Bucket - Apply') {
+        stage('Bootstrap State Bucket - Apply and Migrate State') {
             steps {
                 dir('terraform/bootstrap') {
-                    sh 'terraform apply -input=false bootstrap.tfplan'
+                    sh '''
+                        set -eu
+
+                        terraform apply -input=false bootstrap.tfplan
+
+                        terraform init -migrate-state -force-copy -input=false \
+                          -backend-config="bucket=${STATE_BUCKET_NAME}" \
+                          -backend-config="key=${BOOTSTRAP_STATE_KEY}" \
+                          -backend-config="region=${AWS_DEFAULT_REGION}" \
+                          -backend-config="encrypt=true" \
+                          -backend-config="use_lockfile=true"
+
+                        echo "Bootstrap state migrated to S3."
+                    '''
                 }
             }
         }
@@ -72,12 +113,14 @@
                 dir('terraform/platform/shared') {
                     sh '''
                         set -eu
+
                         terraform init -reconfigure -input=false \
                           -backend-config="bucket=${STATE_BUCKET_NAME}" \
                           -backend-config="key=enterprise-aws-infrastructure/shared/terraform.tfstate" \
                           -backend-config="region=${AWS_DEFAULT_REGION}" \
                           -backend-config="encrypt=true" \
                           -backend-config="use_lockfile=true"
+
                         terraform fmt -check -recursive
                         terraform validate
                         terraform plan -input=false -out=shared.tfplan
@@ -113,12 +156,14 @@
                 dir('terraform/global/cloudfront-waf') {
                     sh '''
                         set -eu
+
                         terraform init -reconfigure -input=false \
                           -backend-config="bucket=${STATE_BUCKET_NAME}" \
                           -backend-config="key=enterprise-aws-infrastructure/global/cloudfront-waf/terraform.tfstate" \
                           -backend-config="region=${AWS_DEFAULT_REGION}" \
                           -backend-config="encrypt=true" \
                           -backend-config="use_lockfile=true"
+
                         terraform fmt -check -recursive
                         terraform validate
                         terraform plan -input=false \
