@@ -1,4 +1,4 @@
-﻿resource "random_password" "database" {
+resource "random_password" "database" {
   length           = 24
   special          = true
   override_special = "!#$%&*()-_=+[]{}<>:?"
