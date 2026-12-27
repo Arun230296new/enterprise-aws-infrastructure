@@ -1,0 +1,44 @@
+serviceAccount:
+  create: true
+  name: fluent-bit
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/FluentBitCloudWatchRole
+
+cloudWatch:
+  enabled: true
+  region: ap-southeast-2
+  logGroupName: /enterprise-eks/application
+  logStreamPrefix: from-fluent-bit-
+  autoCreateGroup: true
+
+firehose:
+  enabled: false
+
+kinesis:
+  enabled: false
+
+elasticsearch:
+  enabled: false
+
+input:
+  enabled: true
+  tag: application.*
+  path: /var/log/containers/*.log
+  parser: cri
+  db: /var/fluent-bit/state/flb_container.db
+  memBufLimit: 50MB
+  skipLongLines: On
+
+filter:
+  enable: true
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+tolerations:
+  - operator: Exists

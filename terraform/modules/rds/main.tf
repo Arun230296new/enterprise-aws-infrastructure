@@ -1,4 +1,4 @@
-resource "aws_db_subnet_group" "main" {
+﻿resource "aws_db_subnet_group" "main" {
   name       = "${var.project_name}-db-subnets"
   subnet_ids = var.database_subnet_ids
 
@@ -29,6 +29,8 @@ resource "aws_db_instance" "main" {
 
   multi_az                  = false
   backup_retention_period   = var.backup_retention_period
+  backup_window             = "16:00-17:00"
+  maintenance_window        = "sun:17:00-sun:18:00"
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot     = true
 
@@ -53,3 +55,4 @@ resource "aws_db_instance" "main" {
     aws_db_subnet_group.main
   ]
 }
+

@@ -1,4 +1,4 @@
-resource "aws_wafv2_web_acl" "cloudfront" {
+﻿resource "aws_wafv2_web_acl" "cloudfront" {
   provider = aws.us_east_1
 
   name        = "${var.project_name}-cloudfront-waf"
@@ -146,9 +146,10 @@ resource "aws_cloudfront_distribution" "main" {
   }
 
   viewer_certificate {
-    acm_certificate_arn      = var.acm_certificate_arn
-    ssl_support_method       = "sni-only"
-    minimum_protocol_version = "TLSv1.2_2021"
+    cloudfront_default_certificate = var.acm_certificate_arn == null
+    acm_certificate_arn             = var.acm_certificate_arn
+    ssl_support_method              = var.acm_certificate_arn == null ? null : "sni-only"
+    minimum_protocol_version        = var.acm_certificate_arn == null ? "TLSv1" : "TLSv1.2_2021"
   }
 
   tags = {
@@ -157,3 +158,4 @@ resource "aws_cloudfront_distribution" "main" {
     ManagedBy = "Terraform"
   }
 }
+

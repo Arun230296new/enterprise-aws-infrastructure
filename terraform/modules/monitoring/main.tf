@@ -1,10 +1,32 @@
-resource "aws_cloudwatch_log_group" "platform" {
+﻿resource "aws_cloudwatch_log_group" "platform" {
   name              = "/${var.project_name}/platform"
   retention_in_days = var.log_retention_days
 
   tags = {
     Project     = var.project_name
     Environment = var.environment
+    ManagedBy   = "Terraform"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "application" {
+  name              = "/${var.project_name}/application"
+  retention_in_days = var.log_retention_days
+
+  tags = {
+    Project     = var.project_name
+    Environment = "shared"
+    ManagedBy   = "Terraform"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "audit" {
+  name              = "/${var.project_name}/audit"
+  retention_in_days = var.audit_log_retention_days
+
+  tags = {
+    Project     = var.project_name
+    Environment = "shared"
     ManagedBy   = "Terraform"
   }
 }
@@ -68,6 +90,53 @@ resource "aws_cloudwatch_metric_alarm" "rds_free_storage" {
 
   alarm_actions = [aws_sns_topic.alerts.arn]
   ok_actions    = [aws_sns_topic.alerts.arn]
+
+  tags = {
+    Project = var.project_name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "rds_connections" {
+  alarm_name          = "${var.project_name}-rds-high-connections"
+  alarm_description   = "RDS database connection count is above the configured threshold"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 2
+  metric_name         = "DatabaseConnections"
+  namespace           = "AWS/RDS"
+  period              = 300
+  statistic           = "Average"
+  threshold           = var.rds_connections_threshold
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    DBInstanceIdentifier = var.rds_instance_identifier
+  }
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+  ok_actions    = [aws_sns_topic.alerts.arn]
+
+  tags = {
+    Project = var.project_name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "rds_status" {
+  alarm_name          = "${var.project_name}-rds-status-check"
+  alarm_description   = "RDS instance status check has failed"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "DatabaseConnections"
+  namespace           = "AWS/RDS"
+  period              = 300
+  statistic           = "Maximum"
+  threshold           = 1000000
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    DBInstanceIdentifier = var.rds_instance_identifier
+  }
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
 
   tags = {
     Project = var.project_name

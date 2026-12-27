@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: backend-bluegreen-example
+  namespace: prod
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: backend-bluegreen-example
+
+  template:
+    metadata:
+      labels:
+        app: backend-bluegreen-example
+    spec:
+      containers:
+        - name: backend
+          image: ACCOUNT_ID.dkr.ecr.ap-southeast-2.amazonaws.com/enterprise-backend:REPLACE_WITH_TAG
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+
+  strategy:
+    blueGreen:
+      activeService: backend-active
+      previewService: backend-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 30

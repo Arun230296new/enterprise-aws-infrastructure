@@ -1,0 +1,55 @@
+﻿apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: enterprise-environments
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - app: frontend
+            environment: dev
+          - app: backend
+            environment: dev
+          - app: frontend
+            environment: qa
+          - app: backend
+            environment: qa
+          - app: frontend
+            environment: prod
+          - app: backend
+            environment: prod
+
+  template:
+    metadata:
+      name: "{{app}}-{{environment}}"
+      labels:
+        app.kubernetes.io/name: "{{app}}"
+        environment: "{{environment}}"
+
+    spec:
+      project: enterprise-platform
+
+      source:
+        repoURL: https://github.com/Arun230296new/enterprise-kubernetes-gitops.git
+        targetRevision: main
+        path: applications/{{app}}/overlays/{{environment}}
+
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "{{environment}}"
+
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - PrunePropagationPolicy=foreground
+          - PruneLast=true
+
+      ignoreDifferences:
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas

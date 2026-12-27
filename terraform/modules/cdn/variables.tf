@@ -1,4 +1,4 @@
-variable "project_name" {
+﻿variable "project_name" {
   description = "Project identifier"
   type        = string
 }
@@ -9,8 +9,9 @@ variable "alb_origin_domain_name" {
 }
 
 variable "acm_certificate_arn" {
-  description = "ACM certificate ARN created in us-east-1"
+  description = "Optional ACM certificate ARN created in us-east-1"
   type        = string
+  default     = null
 }
 
 variable "aliases" {
@@ -22,6 +23,7 @@ variable "aliases" {
 variable "api_origin_request_policy_id" {
   description = "CloudFront origin request policy ID for API requests"
   type        = string
+  default     = "b689b0a8-53d0-40ab-baf2-68738e2966ac"
 }
 
 variable "waf_rate_limit" {

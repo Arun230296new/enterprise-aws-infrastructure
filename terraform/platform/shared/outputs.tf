@@ -45,3 +45,16 @@ output "cloudwatch_log_group" {
 output "sns_alert_topic_arn" {
   value = module.monitoring.alert_topic_arn
 }
+
+output "external_secrets_role_arn" {
+  description = "IAM role ARN for External Secrets service account"
+  value       = module.iam.external_secrets_role_arn
+}
+
+output "application_log_group" {
+  value = module.monitoring.application_log_group_name
+}
+
+output "audit_log_group" {
+  value = module.monitoring.audit_log_group_name
+}

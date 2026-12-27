@@ -1,0 +1,11 @@
+﻿project_name           = "enterprise-three-tier"
+alb_origin_domain_name = "REPLACE_WITH_DEPLOYED_ALB_DNS_NAME"
+
+# Optional: use a certificate created in us-east-1.
+# Keep null when using the default CloudFront domain.
+acm_certificate_arn = null
+
+# Add custom domains only after configuring DNS and the matching certificate.
+aliases = []
+
+waf_rate_limit = 2000

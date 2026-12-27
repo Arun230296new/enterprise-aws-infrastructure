@@ -1,0 +1,42 @@
+﻿global:
+  domain: ""
+
+configs:
+  params:
+    server.insecure: false
+
+  cm:
+    application.resourceTrackingMethod: annotation
+    timeout.reconciliation: 180s
+
+  rbac:
+    policy.default: role:readonly
+    policy.csv: |
+      p, role:developer, applications, get, */*, allow
+      p, role:developer, applications, sync, */*, allow
+      p, role:developer, logs, get, */*, allow
+      g, developers, role:developer
+
+server:
+  replicas: 2
+
+repoServer:
+  replicas: 2
+
+applicationSet:
+  replicas: 2
+
+controller:
+  replicas: 1
+
+redis-ha:
+  enabled: false
+
+dex:
+  enabled: false
+
+notifications:
+  enabled: true
+
+metrics:
+  enabled: true

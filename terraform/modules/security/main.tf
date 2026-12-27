@@ -1,4 +1,4 @@
-resource "aws_security_group" "alb" {
+﻿resource "aws_security_group" "alb" {
   name        = "${var.project_name}-alb-sg"
   description = "Public application load balancer security group"
   vpc_id      = var.vpc_id
@@ -37,7 +37,7 @@ resource "aws_security_group" "eks_nodes" {
   vpc_id      = var.vpc_id
 
   ingress {
-    description     = "Application traffic from ALB"
+    description     = "Application traffic from ALB to NodePort services"
     from_port       = 30000
     to_port         = 32767
     protocol        = "tcp"
@@ -53,6 +53,7 @@ resource "aws_security_group" "eks_nodes" {
   }
 
   egress {
+    description = "Outbound traffic"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
@@ -70,7 +71,7 @@ resource "aws_security_group" "database" {
   vpc_id      = var.vpc_id
 
   ingress {
-    description     = "MySQL from EKS nodes"
+    description     = "MySQL from EKS worker nodes"
     from_port       = var.mysql_port
     to_port         = var.mysql_port
     protocol        = "tcp"

@@ -1,4 +1,4 @@
-resource "aws_iam_role" "cluster" {
+﻿resource "aws_iam_role" "cluster" {
   name = "${var.project_name}-eks-cluster-role"
 
   assume_role_policy = jsonencode({
@@ -11,6 +11,10 @@ resource "aws_iam_role" "cluster" {
       Action = "sts:AssumeRole"
     }]
   })
+
+  tags = {
+    Project = var.project_name
+  }
 }
 
 resource "aws_iam_role_policy_attachment" "cluster_policy" {
@@ -23,6 +27,19 @@ resource "aws_eks_cluster" "main" {
   role_arn = aws_iam_role.cluster.arn
   version  = var.cluster_version
 
+  access_config {
+    authentication_mode                         = "API_AND_CONFIG_MAP"
+    bootstrap_cluster_creator_admin_permissions = true
+  }
+
+  enabled_cluster_log_types = [
+    "api",
+    "audit",
+    "authenticator",
+    "controllerManager",
+    "scheduler"
+  ]
+
   vpc_config {
     subnet_ids              = var.private_subnet_ids
     endpoint_private_access = true
@@ -34,7 +51,8 @@ resource "aws_eks_cluster" "main" {
   ]
 
   tags = {
-    Name = "${var.project_name}-eks"
+    Name    = "${var.project_name}-eks"
+    Project = var.project_name
   }
 }
 
@@ -51,6 +69,10 @@ resource "aws_iam_role" "nodes" {
       Action = "sts:AssumeRole"
     }]
   })
+
+  tags = {
+    Project = var.project_name
+  }
 }
 
 resource "aws_iam_role_policy_attachment" "worker_node" {
@@ -75,6 +97,13 @@ resource "aws_launch_template" "nodes" {
     var.node_security_group_id,
     aws_eks_cluster.main.vpc_config[0].cluster_security_group_id
   ]
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 2
+    instance_metadata_tags      = "enabled"
+  }
 
   tag_specifications {
     resource_type = "instance"
@@ -104,6 +133,10 @@ resource "aws_eks_node_group" "main" {
     max_size     = var.node_max_size
   }
 
+  update_config {
+    max_unavailable = 1
+  }
+
   depends_on = [
     aws_iam_role_policy_attachment.worker_node,
     aws_iam_role_policy_attachment.ecr_read,
@@ -111,6 +144,28 @@ resource "aws_eks_node_group" "main" {
   ]
 
   tags = {
-    Name = "${var.project_name}-workers"
+    Name    = "${var.project_name}-workers"
+    Project = var.project_name
+  }
+}
+
+data "tls_certificate" "eks" {
+  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
+}
+
+resource "aws_iam_openid_connect_provider" "eks" {
+  url = aws_eks_cluster.main.identity[0].oidc[0].issuer
+
+  client_id_list = [
+    "sts.amazonaws.com"
+  ]
+
+  thumbprint_list = [
+    data.tls_certificate.eks.certificates[0].sha1_fingerprint
+  ]
+
+  tags = {
+    Name    = "${var.project_name}-eks-oidc"
+    Project = var.project_name
   }
 }

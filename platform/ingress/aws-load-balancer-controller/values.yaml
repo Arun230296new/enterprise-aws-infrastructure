@@ -1,0 +1,27 @@
+clusterName: enterprise-eks
+
+region: ap-southeast-2
+vpcId: REPLACE_WITH_TERRAFORM_VPC_ID
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::ACCOUNT_ID:role/AWSLoadBalancerControllerRole
+
+replicaCount: 2
+
+enableShield: false
+enableWaf: false
+enableWafv2: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+podDisruptionBudget:
+  maxUnavailable: 1

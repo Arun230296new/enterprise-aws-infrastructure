@@ -1,4 +1,4 @@
-variable "project_name" {
+﻿variable "project_name" {
   description = "Project identifier"
   type        = string
 }
@@ -15,9 +15,15 @@ variable "rds_instance_identifier" {
 }
 
 variable "log_retention_days" {
-  description = "CloudWatch log retention period"
+  description = "Application and platform log retention in days"
   type        = number
   default     = 30
+}
+
+variable "audit_log_retention_days" {
+  description = "Audit log retention in days"
+  type        = number
+  default     = 90
 }
 
 variable "alert_email" {
@@ -36,4 +42,10 @@ variable "rds_free_storage_threshold" {
   description = "RDS free storage alarm threshold in bytes"
   type        = number
   default     = 2000000000
+}
+
+variable "rds_connections_threshold" {
+  description = "RDS database connection alarm threshold"
+  type        = number
+  default     = 80
 }
