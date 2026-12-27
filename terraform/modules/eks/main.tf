@@ -1,4 +1,4 @@
-resource "aws_iam_role" "cluster" {
+﻿resource "aws_iam_role" "cluster" {
   name = "${var.project_name}-eks-cluster-role"
 
   assume_role_policy = jsonencode({
@@ -217,4 +217,21 @@ resource "aws_eks_addon" "ebs_csi" {
   tags = {
     Project = var.project_name
   }
+}
+
+# Enable Kubernetes NetworkPolicy enforcement through Amazon VPC CNI.
+resource "aws_eks_addon" "vpc_cni" {
+  cluster_name = aws_eks_cluster.main.name
+  addon_name   = "vpc-cni"
+
+  configuration_values = jsonencode({
+    enableNetworkPolicy = "true"
+  })
+
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "PRESERVE"
+
+  depends_on = [
+    aws_eks_node_group.main
+  ]
 }

@@ -1,109 +1,71 @@
-# Argo Rollouts and Deployment Strategies
+﻿# Argo Rollouts and Deployment Strategies
 
 ## Environment strategy
 
-| Environment | Workload | Strategy |
-|---|---|---|
-| DEV | Frontend and backend | Kubernetes RollingUpdate |
-| QA | Frontend and backend | Kubernetes RollingUpdate |
-| PROD | Frontend and backend | Argo Rollouts Canary |
-| PROD alternative | Backend example | Argo Rollouts Blue-Green |
+- DEV: Kubernetes RollingUpdate.
+- QA: Kubernetes RollingUpdate.
+- PROD: Frontend and backend Argo Rollouts Canary.
+- PROD alternative: Separate backend Blue-Green example.
 
-## DEV and QA
-
-The dev-qa-deployments.yaml file demonstrates standard Kubernetes Deployments.
-
-- RollingUpdate
-- maxSurge: 1
-- maxUnavailable: 0
-- Readiness and liveness probes
-- Revision history retained for rollback
-
-The actual environment overlays are managed in Repo 3.
-
-## PROD Canary
-
-The frontend and backend use independent Rollout resources and independent
-ALB ingress resources.
+## Production Canary
 
 Frontend:
-- Stable service: frontend-stable
-- Canary service: frontend-canary
-- Ingress: enterprise-prod-frontend-ingress
+- Rollout: frontend
+- Stable Service: frontend-stable
+- Canary Service: frontend-canary
+- Container port: 8080
+- Service port: 80
 
 Backend:
-- Stable service: backend-active
-- Canary service: backend-preview
-- Ingress: enterprise-prod-backend-ingress
+- Rollout: backend
+- Stable Service: backend-active
+- Canary Service: backend-preview
+- Container port and Service port: 5000
 
-Traffic progression:
-1. 20% canary traffic.
-2. Observe for two minutes.
-3. Run Prometheus error-rate analysis.
-4. Increase to 50%.
-5. Observe for five minutes.
+Both production applications use controlled traffic progression:
+1. Shift 20% to the canary.
+2. Pause for two minutes.
+3. Run Pod restart analysis.
+4. Shift 50% to the canary.
+5. Pause for five minutes.
 6. Run analysis again.
-7. Increase to 100% if analysis succeeds.
+7. Shift 100% after successful analysis.
 
-An unsuccessful analysis aborts the rollout. The stable ReplicaSet remains
-available for rollback.
+The active Repo 3 AnalysisTemplates query kube-state-metrics through
+Prometheus and check Pod restart activity.
 
-The two ingress resources share the enterprise-prod ALB group. Confirm
-listener rule priorities and the AWS Load Balancer Controller's behavior
-before deployment.
+This is workload-health analysis, not HTTP 5xx error-rate analysis.
+
+## Optional HTTP error-rate example
+
+examples/analysis-template.yaml is a separate example that expects
+http_requests_total with namespace and status labels.
+
+Repo 1 does not currently expose that metric. Do not use this optional
+example for active production promotion until application instrumentation
+and Prometheus scraping are configured.
 
 ## Blue-Green alternative
 
-backend-bluegreen.yaml is a separate example. It uses dedicated
-backend-bluegreen-active and backend-bluegreen-preview Services.
+backend-bluegreen.yaml and backend-bluegreen-services.yaml provide
+a separate backend Blue-Green example.
 
-Automatic promotion is disabled. An operator reviews the preview version
-before promoting it.
+Automatic promotion is disabled. Review the preview version before
+promoting it.
 
-Do not apply the Blue-Green alternative alongside the Canary backend
-as the active production backend without planning the service and ingress
-cutover.
+Do not activate Blue-Green alongside the active Canary backend without
+planning the ingress and service cutover.
 
-## Metrics requirement
+## Platform requirements
 
-The AnalysisTemplate expects Prometheus to scrape:
+- EKS cluster and managed node group.
+- AWS Load Balancer Controller.
+- Argo Rollouts controller and CRDs.
+- External Secrets Operator.
+- Prometheus and kube-state-metrics.
+- VPC CNI NetworkPolicy support enabled.
+- gp3 StorageClass.
+- Immutable ECR image tags.
+- Real ALB certificate ARN, security group ID and DNS hostname.
 
-http_requests_total
-
-It expects labels:
-- namespace
-- status
-
-The application must expose this metric and Prometheus must scrape it.
-The metric name and labels must be verified against the actual application
-instrumentation before production use. If these metrics are absent, analysis
-will not provide a valid promotion decision.
-
-## Health checks
-
-Frontend:
-- Readiness: /
-- Liveness: /
-
-Backend:
-- Readiness: /health
-- Liveness: /health
-
-These endpoints must exist and return successful HTTP responses.
-
-## Installation and integration
-
-Install the official Argo Rollouts controller and CRDs in the
-argo-rollouts namespace.
-
-The AWS Load Balancer Controller must support Argo Rollouts ALB traffic
-routing. Use a supported controller version and verify its documented
-requirements.
-
-Replace image tags with immutable ECR image tags.
-
-Production secrets must be provided through External Secrets Operator.
-Do not commit credentials to Git.
-
-These files are deployment examples. Repo 3 remains the source of truth
-for application environment overlays.
+Repo 3 is the source of truth for application environment overlays.

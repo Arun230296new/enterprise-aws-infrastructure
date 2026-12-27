@@ -5,8 +5,8 @@
 
   ingress {
     description = "HTTP"
-    from_port   = 8080
-    to_port     = 8080
+    from_port   = 80
+    to_port     = 80
     protocol    = "tcp"
     cidr_blocks = var.allowed_http_cidrs
   }
@@ -101,3 +101,4 @@ resource "aws_security_group" "database" {
     Project = var.project_name
   }
 }
+
