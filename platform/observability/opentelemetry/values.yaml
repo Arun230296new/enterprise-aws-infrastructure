@@ -3,7 +3,7 @@ replicaCount: 2
 
 image:
   repository: otel/opentelemetry-collector-k8s
-  tag: "0.114.0"
+  tag: "0.118.0"
   pullPolicy: IfNotPresent
 
 command:
@@ -73,3 +73,4 @@ resources:
   limits:
     cpu: 500m
     memory: 512Mi
+
