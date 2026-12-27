@@ -72,3 +72,11 @@ runners must have a valid network path into the VPC.
 - Verify CloudFront API caching is disabled.
 - Verify rollback procedures.
 - Review AWS costs and alert thresholds.
+## Mandatory EKS access prerequisite
+
+Before installing Kubernetes components, configure the private administrative
+access path documented in `docs/eks-private-access.md`.
+
+The Jenkins EC2 runner must be able to reach the private EKS API endpoint.
+The Jenkins host and its IAM/SSM configuration are not created by this
+repository.

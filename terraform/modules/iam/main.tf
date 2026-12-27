@@ -1,4 +1,4 @@
-data "aws_partition" "current" {}
+﻿data "aws_partition" "current" {}
 
 locals {
   irsa_roles = {
@@ -6,12 +6,10 @@ locals {
       namespace       = var.external_secrets_namespace
       service_account = var.external_secrets_service_account
     }
-
     load_balancer_controller = {
       namespace       = var.load_balancer_namespace
       service_account = var.load_balancer_service_account
     }
-
     fluent_bit = {
       namespace       = var.fluent_bit_namespace
       service_account = var.fluent_bit_service_account
@@ -47,11 +45,9 @@ resource "aws_iam_role" "irsa" {
   }
 }
 
-# External Secrets: retrieve only project secrets and decrypt with the
-# dedicated Secrets Manager KMS key through the regional service endpoint.
 resource "aws_iam_policy" "external_secrets" {
   name        = "${var.project_name}-external-secrets-read"
-  description = "Read project Secrets Manager values and decrypt with project KMS key"
+  description = "Read project database secrets and decrypt through Secrets Manager"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -88,126 +84,11 @@ resource "aws_iam_role_policy_attachment" "external_secrets" {
   policy_arn = aws_iam_policy.external_secrets.arn
 }
 
-# AWS Load Balancer Controller permissions.
-# Action set follows the AWS-maintained controller policy guidance.
+# Exact AWS-maintained policy for controller release v2.14.1.
 resource "aws_iam_policy" "load_balancer_controller" {
   name        = "${var.project_name}-load-balancer-controller"
-  description = "AWS Load Balancer Controller permissions for EKS"
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "CreateServiceLinkedRole"
-        Effect = "Allow"
-        Action = ["iam:CreateServiceLinkedRole"]
-        Resource = "*"
-        Condition = {
-          StringEquals = {
-            "iam:AWSServiceName" = "elasticloadbalancing.amazonaws.com"
-          }
-        }
-      },
-      {
-        Sid    = "DescribeAwsResources"
-        Effect = "Allow"
-        Action = [
-          "ec2:DescribeAccountAttributes",
-          "ec2:DescribeAddresses",
-          "ec2:DescribeAvailabilityZones",
-          "ec2:DescribeInternetGateways",
-          "ec2:DescribeVpcs",
-          "ec2:DescribeVpcPeeringConnections",
-          "ec2:DescribeSubnets",
-          "ec2:DescribeSecurityGroups",
-          "ec2:DescribeInstances",
-          "ec2:DescribeNetworkInterfaces",
-          "ec2:DescribeTags",
-          "ec2:GetCoipPoolUsage",
-          "ec2:DescribeCoipPools",
-          "ec2:GetSecurityGroupsForVpc",
-          "ec2:DescribeIpamPools",
-          "ec2:DescribeRouteTables",
-          "elasticloadbalancing:DescribeLoadBalancers",
-          "elasticloadbalancing:DescribeLoadBalancerAttributes",
-          "elasticloadbalancing:DescribeListeners",
-          "elasticloadbalancing:DescribeListenerCertificates",
-          "elasticloadbalancing:DescribeSSLPolicies",
-          "elasticloadbalancing:DescribeRules",
-          "elasticloadbalancing:DescribeTargetGroups",
-          "elasticloadbalancing:DescribeTargetGroupAttributes",
-          "elasticloadbalancing:DescribeTargetHealth",
-          "elasticloadbalancing:DescribeTags",
-          "elasticloadbalancing:DescribeTrustStores",
-          "elasticloadbalancing:DescribeListenerAttributes",
-          "acm:ListCertificates",
-          "acm:DescribeCertificate",
-          "iam:ListServerCertificates",
-          "iam:GetServerCertificate",
-          "wafv2:GetWebACL",
-          "wafv2:GetWebACLForResource",
-          "wafv2:AssociateWebACL",
-          "wafv2:DisassociateWebACL",
-          "shield:GetSubscriptionState",
-          "shield:DescribeProtection"
-        ]
-        Resource = "*"
-      },
-      {
-        Sid    = "ManageLoadBalancers"
-        Effect = "Allow"
-        Action = [
-          "elasticloadbalancing:CreateLoadBalancer",
-          "elasticloadbalancing:CreateTargetGroup",
-          "elasticloadbalancing:CreateListener",
-          "elasticloadbalancing:DeleteListener",
-          "elasticloadbalancing:CreateRule",
-          "elasticloadbalancing:DeleteRule",
-          "elasticloadbalancing:AddTags",
-          "elasticloadbalancing:RemoveTags",
-          "elasticloadbalancing:ModifyLoadBalancerAttributes",
-          "elasticloadbalancing:SetIpAddressType",
-          "elasticloadbalancing:SetSecurityGroups",
-          "elasticloadbalancing:SetSubnets",
-          "elasticloadbalancing:DeleteLoadBalancer",
-          "elasticloadbalancing:ModifyTargetGroup",
-          "elasticloadbalancing:ModifyTargetGroupAttributes",
-          "elasticloadbalancing:DeleteTargetGroup",
-          "elasticloadbalancing:ModifyListener",
-          "elasticloadbalancing:ModifyListenerAttributes",
-          "elasticloadbalancing:AddListenerCertificates",
-          "elasticloadbalancing:RemoveListenerCertificates",
-          "elasticloadbalancing:ModifyRule",
-          "elasticloadbalancing:SetRulePriorities",
-          "elasticloadbalancing:RegisterTargets",
-          "elasticloadbalancing:DeregisterTargets"
-        ]
-        Resource = "*"
-      },
-      {
-        Sid    = "ManageControllerSecurityGroups"
-        Effect = "Allow"
-        Action = [
-          "ec2:AuthorizeSecurityGroupIngress",
-          "ec2:RevokeSecurityGroupIngress",
-          "ec2:CreateSecurityGroup",
-          "ec2:CreateTags",
-          "ec2:DeleteTags",
-          "ec2:DeleteSecurityGroup"
-        ]
-        Resource = "*"
-      },
-      {
-        Sid    = "ManageShieldProtection"
-        Effect = "Allow"
-        Action = [
-          "shield:CreateProtection",
-          "shield:DeleteProtection"
-        ]
-        Resource = "*"
-      }
-    ]
-  })
+  description = "AWS Load Balancer Controller v2.14.1 official IAM policy"
+  policy      = file("${path.module}/aws-load-balancer-controller-iam-policy.json")
 }
 
 resource "aws_iam_role_policy_attachment" "load_balancer_controller" {
@@ -215,10 +96,9 @@ resource "aws_iam_role_policy_attachment" "load_balancer_controller" {
   policy_arn = aws_iam_policy.load_balancer_controller.arn
 }
 
-# Fluent Bit: write only to the application log group and its streams.
 resource "aws_iam_policy" "fluent_bit" {
   name        = "${var.project_name}-fluent-bit-cloudwatch"
-  description = "Allow Fluent Bit to publish application logs"
+  description = "Write application logs to the project CloudWatch log group"
 
   policy = jsonencode({
     Version = "2012-10-17"

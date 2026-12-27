@@ -1,4 +1,7 @@
-clusterName: enterprise-three-tier-eks
+﻿clusterName: enterprise-three-tier-eks
+image:
+  repository: public.ecr.aws/eks/aws-load-balancer-controller
+  tag: v2.14.1
 
 region: ap-southeast-2
 vpcId: REPLACE_WITH_TERRAFORM_VPC_ID
