@@ -1,4 +1,4 @@
-pipeline {
+﻿pipeline {
     agent any
 
     options {
@@ -355,7 +355,22 @@ terraform plan -input=false \
                         curl -fsSL "https://raw.githubusercontent.com/Arun230296new/enterprise-kubernetes-gitops/main/bootstrap/root-application.yaml" -o "$WORKSPACE/root-application.yaml"
                         kubectl apply -f "$WORKSPACE/root-application.yaml"
                         echo "Platform bootstrap completed. Checking platform pods..."
-                        kubectl get pods -A
+                        kubectl get applications -n argocd
+kubectl get pods -A -o wide
+for NS in qa prod; do
+  echo "===== $NS pod failures ====="
+  kubectl get pods -n "$NS" --no-headers | while read POD READY STATUS REST; do
+    case "$STATUS" in
+      ImagePullBackOff|ErrImagePull|CrashLoopBackOff)
+        kubectl describe pod "$POD" -n "$NS"
+        kubectl logs "$POD" -n "$NS" --all-containers --tail=100
+        ;;
+    esac
+  done
+  kubectl get events -n "$NS" --sort-by=.lastTimestamp | tail -40
+done
+kubectl get service backend-service -n prod
+kubectl get endpoints backend-service -n prod
                     '''
                 }
             }
@@ -421,4 +436,5 @@ terraform plan -input=false \
         }
     }
 }
+
 
