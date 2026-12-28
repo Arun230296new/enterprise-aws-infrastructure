@@ -363,7 +363,7 @@ for NS in qa prod; do
     case "$STATUS" in
       ImagePullBackOff|ErrImagePull|CrashLoopBackOff)
         kubectl describe pod "$POD" -n "$NS"
-        kubectl logs "$POD" -n "$NS" --all-containers --tail=100
+        kubectl logs "$POD" -n "$NS" --all-containers --tail=100 || true
         ;;
     esac
   done
