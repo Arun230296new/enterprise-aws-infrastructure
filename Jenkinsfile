@@ -9,22 +9,16 @@ pipeline {
     }
 
     parameters {
+        choice(
+            name: 'ACTION',
+            choices: ['DESTROY'],
+            description: 'Select DESTROY to remove 2027 Project AWS infrastructure'
+        )
+
         string(
             name: 'STATE_BUCKET_NAME',
             defaultValue: 'enterprise-three-tier-tfstate-239568035114-ap-southeast-2',
             description: 'Existing Terraform state bucket'
-        )
-
-        string(
-            name: 'CONFIRM_DESTROY',
-            defaultValue: '',
-            description: 'Type DESTROY-2027-PROJECT to enable cleanup'
-        )
-
-        booleanParam(
-            name: 'DELETE_RDS_FINAL_SNAPSHOT',
-            defaultValue: false,
-            description: 'Delete database without retaining a final snapshot'
         )
     }
 
@@ -32,8 +26,9 @@ pipeline {
         AWS_DEFAULT_REGION = 'ap-southeast-2'
         EXPECTED_ACCOUNT_ID = '239568035114'
         TF_IN_AUTOMATION = 'true'
-        BOOTSTRAP_STATE_KEY = 'enterprise-aws-infrastructure/bootstrap/terraform.tfstate'
         SHARED_STATE_KEY = 'enterprise-aws-infrastructure/shared/terraform.tfstate'
+        BOOTSTRAP_STATE_KEY = 'enterprise-aws-infrastructure/bootstrap/terraform.tfstate'
+        GLOBAL_STATE_KEY = 'enterprise-aws-infrastructure/global/cloudfront-waf/terraform.tfstate'
     }
 
     stages {
@@ -44,27 +39,44 @@ pipeline {
             }
         }
 
-        stage('Safety Verification') {
+        stage('Verify Destruction Request') {
             steps {
+                script {
+                    if (params.ACTION != 'DESTROY') {
+                        error('Invalid action. Nothing will be deleted.')
+                    }
+
+                    if (!params.STATE_BUCKET_NAME?.trim()) {
+                        error('Terraform state bucket name is required.')
+                    }
+                }
+
                 sh '''
                     set -eu
 
-                    if [ "$CONFIRM_DESTROY" != "DESTROY-2027-PROJECT" ]; then
-                        echo "Incorrect confirmation phrase. Nothing will be deleted."
-                        exit 1
-                    fi
+                    ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 
-                    ACTUAL_ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+                    echo "Connected AWS account: $ACCOUNT"
+                    echo "Region: $AWS_DEFAULT_REGION"
+                    echo "Action: $ACTION"
 
-                    echo "AWS account: $ACTUAL_ACCOUNT"
-                    echo "AWS region: $AWS_DEFAULT_REGION"
-
-                    if [ "$ACTUAL_ACCOUNT" != "$EXPECTED_ACCOUNT_ID" ]; then
+                    if [ "$ACCOUNT" != "$EXPECTED_ACCOUNT_ID" ]; then
                         echo "AWS ACCOUNT MISMATCH. STOPPING."
                         exit 1
                     fi
 
                     aws s3api head-bucket --bucket "$STATE_BUCKET_NAME"
+
+                    TAG_PROJECT=$(aws s3api get-bucket-tagging \
+                      --bucket "$STATE_BUCKET_NAME" \
+                      --query "TagSet[?Key=='Project'].Value | [0]" \
+                      --output text)
+
+                    if [ "$TAG_PROJECT" != "enterprise-three-tier" ]; then
+                        echo "State bucket project tag does not match."
+                        echo "Expected enterprise-three-tier; found $TAG_PROJECT"
+                        exit 1
+                    fi
 
                     aws s3api head-object \
                       --bucket "$STATE_BUCKET_NAME" \
@@ -80,51 +92,122 @@ pipeline {
             }
         }
 
-        stage('Approve Complete Project Destruction') {
+        stage('Approve Project Destruction') {
             steps {
                 input(
-                    message: 'FINAL WARNING: Destroy the 2027 Project AWS infrastructure, including EKS, RDS, VPC, ECR, networking and supporting resources?',
-                    ok: 'APPROVE DESTRUCTION'
+                    message: 'WARNING: This pipeline will destroy the 2027 Project AWS infrastructure. Continue?',
+                    ok: 'APPROVE DESTROY'
                 )
             }
         }
 
-        stage('Remove Kubernetes Applications and Load Balancers') {
+        stage('Destroy Optional CloudFront and WAF') {
             steps {
-                dir('terraform/platform/shared') {
+                dir('terraform/global/cloudfront-waf') {
                     sh '''
                         set -eu
 
-                        if aws eks describe-cluster \
-                          --name enterprise-three-tier-eks \
-                          --region "$AWS_DEFAULT_REGION" >/dev/null 2>&1; then
+                        if aws s3api head-object \
+                          --bucket "$STATE_BUCKET_NAME" \
+                          --key "$GLOBAL_STATE_KEY" >/dev/null 2>&1; then
 
-                            aws eks update-kubeconfig \
-                              --region "$AWS_DEFAULT_REGION" \
-                              --name enterprise-three-tier-eks
+                            echo "Global Terraform state found."
 
-                            echo "Removing Argo CD applications..."
+                            terraform init -reconfigure -input=false \
+                              -backend-config="bucket=${STATE_BUCKET_NAME}" \
+                              -backend-config="key=${GLOBAL_STATE_KEY}" \
+                              -backend-config="region=${AWS_DEFAULT_REGION}" \
+                              -backend-config="encrypt=true" \
+                              -backend-config="use_lockfile=true"
 
-                            kubectl delete applications.argoproj.io \
-                              --all -n argocd \
-                              --wait=false || true
+                            terraform state list
 
-                            echo "Removing Kubernetes ingress resources..."
+                            terraform plan \
+                              -destroy \
+                              -input=false \
+                              -out=global-destroy.tfplan
 
-                            kubectl delete ingress \
-                              --all --all-namespaces \
-                              --wait=true --timeout=180s || true
-
-                            echo "Allowing AWS Load Balancer Controller to clean up AWS load balancers..."
-
-                            sleep 120
-
-                            kubectl get ingress -A || true
+                            terraform show global-destroy.tfplan
                         else
-                            echo "EKS cluster is already absent. Continuing."
+                            echo "No global CloudFront/WAF state found. Skipping."
                         fi
                     '''
                 }
+            }
+        }
+
+        stage('Approve Global Infrastructure Destruction') {
+            steps {
+                script {
+                    def globalState = sh(
+                        script: '''
+                            aws s3api head-object \
+                              --bucket "$STATE_BUCKET_NAME" \
+                              --key "$GLOBAL_STATE_KEY" >/dev/null 2>&1
+                        ''',
+                        returnStatus: true
+                    )
+
+                    if (globalState == 0) {
+                        input(
+                            message: 'Approve destruction of optional CloudFront and WAF resources?',
+                            ok: 'DESTROY GLOBAL RESOURCES'
+                        )
+                    }
+                }
+            }
+        }
+
+        stage('Apply Global Infrastructure Destruction') {
+            steps {
+                dir('terraform/global/cloudfront-waf') {
+                    sh '''
+                        set -eu
+
+                        if aws s3api head-object \
+                          --bucket "$STATE_BUCKET_NAME" \
+                          --key "$GLOBAL_STATE_KEY" >/dev/null 2>&1; then
+
+                            terraform apply -input=false global-destroy.tfplan
+                        else
+                            echo "No global resources to destroy."
+                        fi
+                    '''
+                }
+            }
+        }
+
+        stage('Remove Kubernetes Ingress Resources') {
+            steps {
+                sh '''
+                    set -eu
+
+                    if aws eks describe-cluster \
+                      --name enterprise-three-tier-eks \
+                      --region "$AWS_DEFAULT_REGION" >/dev/null 2>&1; then
+
+                        aws eks update-kubeconfig \
+                          --region "$AWS_DEFAULT_REGION" \
+                          --name enterprise-three-tier-eks
+
+                        echo "Removing Kubernetes ingress resources..."
+
+                        kubectl delete ingress \
+                          --all \
+                          --all-namespaces \
+                          --wait=true \
+                          --timeout=10m || true
+
+                        echo "Remaining ingress resources:"
+                        kubectl get ingress --all-namespaces || true
+
+                        echo "Waiting for load balancer cleanup..."
+                        sleep 120
+
+                    else
+                        echo "EKS cluster is not available. Continuing."
+                    fi
+                '''
             }
         }
 
@@ -141,7 +224,11 @@ pipeline {
                           -backend-config="encrypt=true" \
                           -backend-config="use_lockfile=true"
 
+                        echo "Resources in shared state:"
                         terraform state list
+
+                        terraform state pull > shared-state-backup.json
+                        chmod 600 shared-state-backup.json
                     '''
                 }
             }
@@ -153,18 +240,16 @@ pipeline {
                     sh '''
                         set -eu
 
-                        # Change only the Jenkins workspace copy.
                         sed -i \
                           's/deletion_protection[[:space:]]*=[[:space:]]*true/deletion_protection = false/' \
                           main.tf
 
-                        echo "RDS deletion protection configuration:"
                         grep -n deletion_protection main.tf
 
                         terraform plan \
                           -input=false \
                           -target=module.rds.aws_db_instance.main \
-                          -out=rds-disable-protection.tfplan
+                          -out=rds-protection.tfplan
                     '''
                 }
             }
@@ -173,7 +258,7 @@ pipeline {
         stage('Approve RDS Protection Change') {
             steps {
                 input(
-                    message: 'Approve disabling RDS deletion protection so Terraform can delete the database?',
+                    message: 'Approve disabling RDS deletion protection?',
                     ok: 'APPROVE'
                 )
             }
@@ -184,32 +269,7 @@ pipeline {
                 dir('terraform/platform/shared') {
                     sh '''
                         set -eu
-                        terraform apply -input=false rds-disable-protection.tfplan
-                    '''
-                }
-            }
-        }
-
-        stage('Prepare Database Deletion') {
-            when {
-                expression { params.DELETE_RDS_FINAL_SNAPSHOT }
-            }
-            steps {
-                dir('terraform/platform/shared') {
-                    sh '''
-                        set -eu
-
-                        # This option permanently removes the database without
-                        # creating a final snapshot.
-                        sed -i \
-                          's/skip_final_snapshot[[:space:]]*=[[:space:]]*false/skip_final_snapshot = true/' \
-                          ../../modules/rds/main.tf
-
-                        sed -i \
-                          '/final_snapshot_identifier[[:space:]]*=/d' \
-                          ../../modules/rds/main.tf
-
-                        echo "Database final snapshot disabled."
+                        terraform apply -input=false rds-protection.tfplan
                     '''
                 }
             }
@@ -226,6 +286,7 @@ pipeline {
                           -input=false \
                           -out=shared-destroy.tfplan
 
+                        echo "Reviewing complete destroy plan..."
                         terraform show shared-destroy.tfplan
                     '''
                 }
@@ -235,7 +296,7 @@ pipeline {
         stage('Approve Shared Infrastructure Destruction') {
             steps {
                 input(
-                    message: 'Review the Terraform destroy plan. Approve deletion of shared AWS infrastructure?',
+                    message: 'FINAL REVIEW: Approve deletion of EKS, RDS, VPC, NAT gateways, ECR, IAM and other shared Terraform resources? RDS final snapshot will be retained.',
                     ok: 'DESTROY SHARED INFRASTRUCTURE'
                 )
             }
@@ -252,17 +313,17 @@ pipeline {
             }
         }
 
-        stage('Verify Shared Infrastructure State') {
+        stage('Verify Shared Terraform State') {
             steps {
                 dir('terraform/platform/shared') {
                     sh '''
                         set -eu
 
-                        REMAINING=$(terraform state list)
+                        terraform state list > remaining-resources.txt
 
-                        if [ -n "$REMAINING" ]; then
-                            echo "Terraform resources remain:"
-                            echo "$REMAINING"
+                        if [ -s remaining-resources.txt ]; then
+                            echo "Resources remain in Terraform state:"
+                            cat remaining-resources.txt
                             exit 1
                         fi
 
@@ -272,7 +333,7 @@ pipeline {
             }
         }
 
-        stage('Prepare Bootstrap State Migration') {
+        stage('Backup and Migrate Bootstrap State Locally') {
             steps {
                 dir('terraform/bootstrap') {
                     sh '''
@@ -285,22 +346,23 @@ pipeline {
                           -backend-config="encrypt=true" \
                           -backend-config="use_lockfile=true"
 
-                        # Preserve the bootstrap state locally on the
-                        # Jenkins agent before removing its S3 backend.
+                        echo "Backing up bootstrap Terraform state..."
+
                         terraform state pull > bootstrap-state-backup.json
                         chmod 600 bootstrap-state-backup.json
 
-                        # Switch from S3 backend to local Terraform state.
+                        # Switch the bootstrap stack from S3 to local state.
                         sed -i '/backend "s3" {}/d' versions.tf
 
                         terraform init -migrate-state -force-copy -input=false
 
-                        # Let Terraform empty the versioned bucket during
-                        # its final deletion.
+                        # This bucket is dedicated to the project.
+                        # Remove all stored versions when destroying it.
                         sed -i \
                           's/force_destroy[[:space:]]*=[[:space:]]*false/force_destroy = true/' \
                           main.tf
 
+                        echo "Bootstrap resources:"
                         terraform state list
                     '''
                 }
@@ -324,10 +386,10 @@ pipeline {
             }
         }
 
-        stage('Approve Terraform State Bucket Deletion') {
+        stage('Approve State Bucket Deletion') {
             steps {
                 input(
-                    message: 'FINAL STEP: Approve deletion of the Terraform state bucket and its stored state versions?',
+                    message: 'FINAL WARNING: This deletes the dedicated Terraform state bucket and its stored state versions. Confirm that the local state backup exists.',
                     ok: 'DELETE STATE BUCKET'
                 )
             }
@@ -338,10 +400,9 @@ pipeline {
                 dir('terraform/bootstrap') {
                     sh '''
                         set -eu
-
                         terraform apply -input=false bootstrap-destroy.tfplan
 
-                        echo "Bootstrap resources destroyed."
+                        echo "Bootstrap stack destruction completed."
                     '''
                 }
             }
@@ -352,7 +413,7 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "Checking EKS..."
+                    echo "===== EKS ====="
 
                     if aws eks describe-cluster \
                       --name enterprise-three-tier-eks \
@@ -362,14 +423,14 @@ pipeline {
                         echo "EKS cluster not found."
                     fi
 
-                    echo "Checking RDS..."
+                    echo "===== RDS ====="
 
                     aws rds describe-db-instances \
                       --region "$AWS_DEFAULT_REGION" \
                       --query "DBInstances[?DBInstanceIdentifier=='enterprise-three-tier-mysql'].DBInstanceIdentifier" \
                       --output text
 
-                    echo "Checking VPC..."
+                    echo "===== VPC ====="
 
                     aws ec2 describe-vpcs \
                       --region "$AWS_DEFAULT_REGION" \
@@ -377,17 +438,32 @@ pipeline {
                       --query "Vpcs[].VpcId" \
                       --output text
 
-                    echo "Checking state bucket..."
+                    echo "===== NAT GATEWAYS ====="
+
+                    aws ec2 describe-nat-gateways \
+                      --region "$AWS_DEFAULT_REGION" \
+                      --filter "Name=tag:Project,Values=enterprise-three-tier" \
+                      --query "NatGateways[?State!='deleted'].NatGatewayId" \
+                      --output text
+
+                    echo "===== LOAD BALANCERS ====="
+
+                    aws elbv2 describe-load-balancers \
+                      --region "$AWS_DEFAULT_REGION" \
+                      --query "LoadBalancers[].LoadBalancerName" \
+                      --output text
+
+                    echo "===== STATE BUCKET ====="
 
                     if aws s3api head-bucket \
                       --bucket "$STATE_BUCKET_NAME" 2>/dev/null; then
                         echo "WARNING: State bucket still exists."
                     else
-                        echo "Terraform state bucket not found."
+                        echo "State bucket not found."
                     fi
 
-                    echo "Verification commands completed."
-                    echo "Review warnings and AWS resource inventories."
+                    echo "===== VERIFICATION FINISHED ====="
+                    echo "Review all output and any remaining AWS resources."
                 '''
             }
         }
@@ -395,15 +471,15 @@ pipeline {
 
     post {
         success {
-            echo 'Cleanup pipeline completed. Review final AWS verification and any retained database snapshots.'
+            echo 'Cleanup pipeline completed. Review final verification and retained RDS snapshots.'
         }
 
         failure {
-            echo 'Cleanup stopped or failed. Do not delete remaining resources manually. Check the failed stage and preserve Terraform state for recovery.'
+            echo 'Cleanup failed or stopped. Preserve Terraform state backups and inspect the failed stage before retrying.'
         }
 
         aborted {
-            echo 'Cleanup was aborted. Resources may be partially deleted. Preserve Terraform state.'
+            echo 'Cleanup aborted. AWS resources may be partially destroyed. Preserve Terraform state.'
         }
     }
 }
