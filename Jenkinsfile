@@ -275,7 +275,9 @@ terraform plan -input=false \
                         helm upgrade --install argocd argo/argo-cd \
                           --namespace argocd --create-namespace \
                           --values "$WORKSPACE/platform/helm/argocd/values.yaml" \
-                          --wait --timeout 20mkubectl apply -f "$WORKSPACE/platform/argocd/projects/enterprise-platform.yaml"
+                          --wait --timeout 5m
+
+                        kubectl apply -f "$WORKSPACE/platform/argocd/projects/enterprise-platform.yaml"
 
                         # Argo Rollouts
                         helm upgrade --install argo-rollouts argo/argo-rollouts \
@@ -351,7 +353,8 @@ terraform plan -input=false \
                           --wait --timeout 10m
                         # Bootstrap GitOps from its root Application.
                         curl -fsSL "https://raw.githubusercontent.com/Arun230296new/enterprise-kubernetes-gitops/main/bootstrap/root-application.yaml" -o "$WORKSPACE/root-application.yaml"
-                        kubectl apply -f "$WORKSPACE/root-application.yaml"                        echo "Platform bootstrap completed. Checking platform pods..."
+                        kubectl apply -f "$WORKSPACE/root-application.yaml"
+                        echo "Platform bootstrap completed. Checking platform pods..."
                         kubectl get pods -A
                     '''
                 }
