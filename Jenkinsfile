@@ -221,8 +221,37 @@ terraform plan -input=false \
                           --region "$AWS_DEFAULT_REGION" \
                           --name enterprise-three-tier-eks
 
-                        kubectl get nodes
+                        echo "Waiting for six EKS workers to become Ready..."
 
+                        READY_COUNT=0
+
+                        for attempt in $(seq 1 60); do
+
+                          READY_COUNT=$(kubectl get nodes --no-headers 2>/dev/null | awk '$2 ~ /^Ready/ {count++} END {print count+0}')
+
+                          echo "Ready workers: $READY_COUNT / 6"
+
+                          if [ "$READY_COUNT" -ge 6 ]; then
+
+                            break
+
+                          fi
+
+                          sleep 30
+
+                        done
+
+                        if [ "$READY_COUNT" -lt 6 ]; then
+
+                          echo "Six Ready workers were not available."
+
+                          kubectl get nodes -o wide
+
+                          exit 1
+
+                        fi
+
+                        kubectl get nodes -o wide
                         VPC_ID=$(terraform output -raw vpc_id)
                         ESO_ROLE=$(terraform output -raw external_secrets_role_arn)
                         ALB_ROLE=$(terraform output -raw load_balancer_controller_role_arn)
@@ -239,12 +268,14 @@ terraform plan -input=false \
                         kubectl apply -f "$WORKSPACE/platform/storage/gp3-storageclass.yaml"
 
                         # Argo CD
+
+                        # Remove the previous stuck Redis initialization Job before retrying.
+                        kubectl delete job argocd-redis-secret-init --namespace argocd --ignore-not-found=true
+
                         helm upgrade --install argocd argo/argo-cd \
                           --namespace argocd --create-namespace \
                           --values "$WORKSPACE/platform/helm/argocd/values.yaml" \
-                          --wait --timeout 10m
-
-                        kubectl apply -f "$WORKSPACE/platform/argocd/projects/enterprise-platform.yaml"
+                          --wait --timeout 20mkubectl apply -f "$WORKSPACE/platform/argocd/projects/enterprise-platform.yaml"
 
                         # Argo Rollouts
                         helm upgrade --install argo-rollouts argo/argo-rollouts \
@@ -318,10 +349,9 @@ terraform plan -input=false \
                           --namespace observability \
                           --values "$WORKSPACE/platform/observability/opentelemetry/values.yaml" \
                           --wait --timeout 10m
-
-                        kubectl apply -f "$WORKSPACE/platform/argocd/applicationsets/enterprise-environments.yaml"
-
-                        echo "Platform bootstrap completed. Checking platform pods..."
+                        # Bootstrap GitOps from its root Application.
+                        curl -fsSL "https://raw.githubusercontent.com/Arun230296new/enterprise-kubernetes-gitops/main/bootstrap/root-application.yaml" -o "$WORKSPACE/root-application.yaml"
+                        kubectl apply -f "$WORKSPACE/root-application.yaml"                        echo "Platform bootstrap completed. Checking platform pods..."
                         kubectl get pods -A
                     '''
                 }

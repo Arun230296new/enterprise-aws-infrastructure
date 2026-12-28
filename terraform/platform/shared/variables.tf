@@ -25,22 +25,22 @@ variable "eks_cluster_version" {
 
 variable "eks_node_instance_types" {
   type    = list(string)
-  default = ["t3.medium"]
+  default = ["t3.large"]
 }
 
 variable "eks_node_desired_size" {
   type    = number
-  default = 3
+  default = 6
 }
 
 variable "eks_node_min_size" {
   type    = number
-  default = 2
+  default = 4
 }
 
 variable "eks_node_max_size" {
   type    = number
-  default = 4
+  default = 8
 }
 
 variable "alert_email" {
